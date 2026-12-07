@@ -1,0 +1,255 @@
+import { FIXTURE_PINS } from "@/lib/fixtures/pins";
+import { decodeCursor, encodeCursor } from "@/lib/feed/cursor";
+import { altTextFor } from "@/lib/feed/pin";
+import type { PhotoRow, Pin } from "@/lib/feed/pin";
+import { MAX_PAGE_SIZE } from "@/lib/feed/schema";
+import type { FeedQuery } from "@/lib/feed/schema";
+import { resolveImages } from "@/lib/images/resolve-images";
+
+/**
+ * The only way to read the library.
+ *
+ * **These signatures are final from M1 and do not change at M10**, when the body
+ * stops reading `FIXTURE_PINS` and starts issuing keyset queries against Postgres
+ * (ARCHITECTURE Appendix C). Every function is `async` from the start for the
+ * same reason: no caller has to change when real I/O arrives.
+ *
+ * The M10 check is that every phase 1 Playwright spec passes unchanged. If one
+ * breaks, the service has drifted from the contract the screens were built
+ * against.
+ */
+
+export type FeedPage = { pins: Pin[]; nextCursor: string | null };
+
+const ATTRIBUTION_LABEL = {
+  unsplash: "Unsplash",
+  aic: "Art Institute of Chicago",
+} as const;
+
+/**
+ * A row becomes a pin here and nowhere else, so the shape every screen sees has
+ * one producer. Note what is dropped on the way out: `source`, `feedRank`,
+ * `colorBucket`, `cdnKey` and the raw URL columns. None of them is a tile's
+ * business (`feed/pin.ts`).
+ */
+const toPin = (row: PhotoRow): Pin => ({
+  id: row.id,
+  title: row.title,
+  altText: altTextFor(row),
+  dominantColor: row.dominantColor,
+  width: row.width,
+  height: row.height,
+  orientation: row.orientation,
+  topic: row.topic,
+  ...resolveImages(row),
+  attribution: {
+    label: ATTRIBUTION_LABEL[row.source],
+    creator: row.creatorName,
+    creatorUrl: row.creatorUrl,
+    url: row.sourceUrl,
+  },
+});
+
+/**
+ * Lowercased words. The fixture's stand-in for `to_tsvector`.
+ *
+ * Every token is kept, however short. Dropping one-character tokens made
+ * `?q=a` a silent empty 200 — a search that answers "no results" for a word the
+ * library does contain — and it diverged from Postgres, which keeps them, so the
+ * M10 swap would have changed what search returns.
+ */
+const words = (text: string | null): string[] =>
+  text
+    ? text
+        .toLowerCase()
+        .split(/[^a-z0-9]+/i)
+        .filter((word) => word.length > 0)
+    : [];
+
+const countMatches = (haystack: string[], needles: Set<string>): number =>
+  haystack.reduce((total, word) => (needles.has(word) ? total + 1 : total), 0);
+
+/**
+ * One entry of a feed, in its final order, with the number the cursor remembers.
+ *
+ * `sortKey` is `feedRank` for the Editorial and topic feeds and a relevance score
+ * for search and related. It is always an integer, because it goes into a cursor
+ * and has to compare exactly after a round trip through JSON.
+ */
+type Ranked = { row: PhotoRow; sortKey: number };
+
+/** Which way a feed's `sortKey` runs. Ties always break on `id` ascending. */
+type Direction = "asc" | "desc";
+
+/**
+ * Search relevance, weighted title first, then creator, then alt text — the same
+ * ordering `setweight` gives the `tsvector` at M10, so the two implementations
+ * rank the same results the same way.
+ *
+ * Returns 0 for a row that matches nothing, and the caller drops those: a search
+ * result that contains none of the words asked for is noise, not a weak match.
+ */
+const searchScore = (row: PhotoRow, terms: Set<string>): number => {
+  // Title, creator and alt text — and deliberately NOT the topic label.
+  // ARCHITECTURE Appendix D.1 defines `search_tsv` over exactly those three, so
+  // scoring the label too would make phase 1 return results the M10 query never
+  // will. It also makes the match invisible: a result that contains none of the
+  // words asked for, matched because its tab is called "Coast & water".
+  const title = countMatches(words(row.title), terms);
+  const creator = countMatches(words(row.creatorName), terms);
+  const alt = countMatches(words(row.altText), terms);
+  return title * 4 + creator * 2 + alt;
+};
+
+/**
+ * Related images: the pin's own topic first, then the rest of the library, and
+ * inside each group the number of words shared with the pin's title and alt text
+ * (ARCHITECTURE §3).
+ *
+ * The topic bonus is larger than any achievable word score, so it partitions the
+ * list rather than merely nudging it — "same topic first" has to mean first.
+ */
+const TOPIC_BONUS = 10_000;
+
+/**
+ * The subject's own words, tokenised once per request rather than once per
+ * candidate row. It depends only on the subject, and the library is every other
+ * row — so building it inside the scoring function meant one identical `Set` and
+ * two identical tokenisations per row, 2 000 of each at M10's library size.
+ */
+const relatedScorer = (subject: PhotoRow) => {
+  const subjectWords = new Set([
+    ...words(subject.title),
+    ...words(subject.altText),
+  ]);
+  return (row: PhotoRow): number => {
+    const shared =
+      countMatches(words(row.title), subjectWords) * 2 +
+      countMatches(words(row.altText), subjectWords);
+    return (row.topic === subject.topic ? TOPIC_BONUS : 0) + shared;
+  };
+};
+
+const rowsById = new Map(FIXTURE_PINS.map((row) => [row.id, row]));
+
+/** The whole feed, in order, before the cursor is applied. */
+const rankFeed = (
+  query: FeedQuery,
+): { ranked: Ranked[]; direction: Direction } => {
+  switch (query.kind) {
+    case "home":
+      return {
+        ranked: FIXTURE_PINS.map((row) => ({ row, sortKey: row.feedRank })),
+        direction: "asc",
+      };
+
+    case "topic":
+      return {
+        ranked: FIXTURE_PINS.filter((row) => row.topic === query.topic).map(
+          (row) => ({ row, sortKey: row.feedRank }),
+        ),
+        direction: "asc",
+      };
+
+    case "search": {
+      const terms = new Set(words(query.q));
+      const ranked = FIXTURE_PINS.filter((row) => {
+        if (query.orientation && row.orientation !== query.orientation) {
+          return false;
+        }
+        if (query.color && row.colorBucket !== query.color) return false;
+        return true;
+      })
+        .map((row) => ({ row, sortKey: searchScore(row, terms) }))
+        .filter((entry) => entry.sortKey > 0);
+      return { ranked, direction: "desc" };
+    }
+
+    case "related": {
+      const subject = rowsById.get(query.relatedTo);
+      if (!subject) return { ranked: [], direction: "desc" };
+      const score = relatedScorer(subject);
+      const ranked = FIXTURE_PINS.filter((row) => row.id !== subject.id).map(
+        (row) => ({ row, sortKey: score(row) }),
+      );
+      return { ranked, direction: "desc" };
+    }
+  }
+};
+
+/**
+ * Sort by `(sortKey, id)` — the exact pair the cursor stores.
+ *
+ * The pair has to be a total order, or a page boundary can show one row twice or
+ * skip it: that is the classic keyset fault, and it only ever appears where two
+ * rows share a sort key. `id` is unique, so the pair never ties.
+ */
+const sortRanked = (ranked: Ranked[], direction: Direction): Ranked[] =>
+  [...ranked].sort((a, b) => {
+    if (a.sortKey !== b.sortKey) {
+      return direction === "asc"
+        ? a.sortKey - b.sortKey
+        : b.sortKey - a.sortKey;
+    }
+    return a.row.id < b.row.id ? -1 : 1;
+  });
+
+/** Is this entry strictly after the cursor's position in the sorted order? */
+const isAfterCursor = (
+  entry: Ranked,
+  direction: Direction,
+  cursor: { sortKey: number; id: string },
+): boolean => {
+  if (entry.sortKey !== cursor.sortKey) {
+    return direction === "asc"
+      ? entry.sortKey > cursor.sortKey
+      : entry.sortKey < cursor.sortKey;
+  }
+  return entry.row.id > cursor.id;
+};
+
+/** Thrown for a cursor that cannot be used. The route turns it into a 400. */
+export class InvalidCursorError extends Error {
+  constructor(readonly reason: "malformed" | "version" | "filters") {
+    super(`invalid cursor: ${reason}`);
+    this.name = "InvalidCursorError";
+  }
+}
+
+export const getFeedPage = async (
+  query: FeedQuery,
+  cursor: string | null,
+  size: number,
+): Promise<FeedPage> => {
+  const pageSize = Math.min(Math.max(1, Math.trunc(size)), MAX_PAGE_SIZE);
+  const { ranked, direction } = rankFeed(query);
+  const ordered = sortRanked(ranked, direction);
+
+  let remaining = ordered;
+  if (cursor) {
+    const decoded = decodeCursor(query, cursor);
+    if (!decoded.ok) throw new InvalidCursorError(decoded.reason);
+    // Compared rather than looked up by position, so a row that has left the
+    // feed since the cursor was issued does not shift the whole page by one.
+    remaining = ordered.filter((entry) =>
+      isAfterCursor(entry, direction, decoded.cursor),
+    );
+  }
+
+  const page = remaining.slice(0, pageSize);
+  const last = page.at(-1);
+  // No cursor once the feed is exhausted. `pins.length === pageSize` is not the
+  // test: a page that happens to end exactly on the last row would then promise
+  // a next page that is empty, and the feed would never report its end.
+  const hasMore = last !== undefined && remaining.length > page.length;
+
+  return {
+    pins: page.map((entry) => toPin(entry.row)),
+    nextCursor: hasMore ? encodeCursor(query, last.sortKey, last.row.id) : null,
+  };
+};
+
+export const getPin = async (id: string): Promise<Pin | null> => {
+  const row = rowsById.get(id);
+  return row ? toPin(row) : null;
+};

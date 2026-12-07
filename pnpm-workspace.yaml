@@ -1,0 +1,14 @@
+# Packages allowed to run install scripts. pnpm blocks them by default, and a
+# blocked one fails the install outright (`ERR_PNPM_IGNORED_BUILDS`) rather than
+# warning.
+#
+# The key has moved twice: `package.json`'s `pnpm.onlyBuiltDependencies`, then
+# `onlyBuiltDependencies` here, now `allowBuilds`. Verify against the pnpm
+# version in use rather than from memory.
+#
+# `sharp` arrives at M12 for the publish script only, which runs on a developer's
+# machine; the deployed app never imports it, so it is left unbuilt here.
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+  esbuild: true

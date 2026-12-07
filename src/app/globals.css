@@ -1,0 +1,284 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+/* ===========================================================================
+ * Pinsplash's own CSS, appended below shadcn's generated output.
+ *
+ * The block above is shadcn's and is left exactly as installed (ARCHITECTURE
+ * Appendix E): the visual layer is bought, not built. Everything this app adds
+ * goes here, and it only ever adds things shadcn has no opinion about — the
+ * page's padding scale and, from M3, the four-layout masonry geometry.
+ * ========================================================================= */
+
+/* Geist comes from the `geist` package, which ships the font files and serves
+ * them through `next/font/local` — so no request goes to a font CDN at runtime.
+ * It defines `--font-geist-sans`; shadcn's generated `@theme` block reads
+ * `--font-sans`. Binding them here rather than editing the generated block. */
+:root {
+  --font-sans: var(--font-geist-sans);
+}
+
+/* The page's horizontal padding. The prototype's `--pad` scale, which changes at
+ * different widths from the column count (see `lib/masonry/breakpoints.ts`), so
+ * it is chrome rather than part of the layout. */
+:root {
+  --pad: 12px;
+}
+@media (min-width: 640px) {
+  :root {
+    --pad: 24px;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --pad: 32px;
+  }
+}
+@media (min-width: 1800px) {
+  :root {
+    --pad: 40px;
+  }
+}
+@media (min-width: 2200px) {
+  :root {
+    --pad: 56px;
+  }
+}
+
+/* The masonry layout (ARCHITECTURE §6.1). Positions come from
+ * `lib/masonry/compute-layout.ts` in units of one column's width, and the only
+ * pixel value in the whole system is `--w`, the column width, which CSS derives
+ * from the container itself. That is what makes a placement valid at every
+ * screen width inside a breakpoint, and what lets the server compute every
+ * position without knowing the screen.
+ *
+ * The server writes four layouts into the HTML — `--H2`…`--H5` on `.masonry`,
+ * and a `--c2`/`--y2`…`--c5`/`--y5` pair plus one `--h` on each tile — and the
+ * media queries below choose one. **This block is the only place that decides a
+ * column count**, so the first screen is final before any script runs.
+ *
+ * The breakpoint widths repeat `COLUMN_BREAKPOINTS` in `lib/masonry/breakpoints.ts`,
+ * because CSS cannot import TypeScript. `tests/e2e/first-paint-no-js.spec.ts` is
+ * what compares the two: it measures real tile boxes with JavaScript disabled
+ * against that module's own output. */
+.masonry-frame {
+  /* The container query resolves against the nearest ancestor *container*, never
+   * the element itself, so `.masonry` cannot declare this and read it. */
+  container-type: inline-size;
+}
+
+.masonry {
+  /* The default, below the first breakpoint. Each media query overrides the
+   * pair, and `--c` and `--H` are always overridden together: a mismatched pair
+   * is a container sized for a different layout than the one on screen. */
+  --c: 2;
+  --H: var(--H2);
+  --w: calc(100cqw / (var(--c) + (var(--c) - 1) * var(--g)));
+  position: relative;
+  /* Set explicitly rather than left to the content: every tile is absolutely
+   * positioned, so the container would otherwise be zero tall — and from M6 only
+   * a fraction of the tiles exist at all, while the scrollbar still has to be
+   * right. */
+  height: calc(var(--H) * var(--w));
+}
+
+.masonry-tile {
+  --col: var(--c2);
+  --y: var(--y2);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--w);
+  height: calc(var(--h) * var(--w));
+  display: block;
+  overflow: hidden;
+  /* Here rather than as utility classes on the element: the rule that positions
+   * a tile may as well be the rule that rounds it. Repeated per tile they were
+   * 100 identical characters of `class`, and the App Router serialises each
+   * tile's attributes twice — once as HTML and once in the flight payload. */
+  /* `var(--radius)`, not `--radius-lg`: the `@theme inline` block above
+   * substitutes its values into utilities rather than emitting them as custom
+   * properties, so `--radius-lg` is not defined at runtime. `--radius-lg` is
+   * `var(--radius)` anyway — the same value `rounded-lg` produced. */
+  border-radius: var(--radius);
+  /* A column occupies one width and is followed by a gutter, so column `n`
+   * starts at `n * (1 + g)` widths. The multiplication is here rather than in
+   * the layout function because `--col` is an integer that four layouts share,
+   * while a pre-multiplied `x` would be a fourth pair of variables per tile.
+   *
+   * `transform` rather than `top`/`left`, as the reference does; both are
+   * measured on real devices at M13. */
+  transform: translate(
+    calc(var(--col) * (1 + var(--g)) * var(--w)),
+    calc(var(--y) * var(--w))
+  );
+}
+
+.masonry-tile:focus-visible {
+  outline: none;
+  /* shadcn's own focus treatment, in its own variables: a 2 px ring in
+   * `--ring`, offset from the tile so it reads against the image. */
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--ring);
+}
+
+@media (min-width: 640px) {
+  .masonry {
+    --c: 3;
+    --H: var(--H3);
+  }
+  .masonry-tile {
+    --col: var(--c3);
+    --y: var(--y3);
+  }
+}
+
+@media (min-width: 1024px) {
+  .masonry {
+    --c: 4;
+    --H: var(--H4);
+  }
+  .masonry-tile {
+    --col: var(--c4);
+    --y: var(--y4);
+  }
+}
+
+@media (min-width: 1400px) {
+  .masonry {
+    --c: 5;
+    --H: var(--H5);
+  }
+  .masonry-tile {
+    --col: var(--c5);
+    --y: var(--y5);
+  }
+}
