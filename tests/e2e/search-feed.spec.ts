@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  appendUntil,
   feedEnd,
   gotoWall,
+  scrollToBottom,
+  wallHeight,
   watchFeedRequests,
 } from "./helpers/wall";
 
@@ -27,9 +28,10 @@ test("continues a search with the query intact", async ({ page }) => {
   // "the" matches far more than one page; the short search below does not.
   await gotoWall(page, WIDTH, { path: "/search?q=the" });
 
-  const before = await page.locator(".masonry-tile").count();
-  const after = await appendUntil(page, before + 1);
-  expect(after).toBeGreaterThan(before);
+  // By height, not by mounted tiles: the wall mounts a window from M6.
+  const before = await wallHeight(page);
+  await scrollToBottom(page);
+  await expect.poll(() => wallHeight(page)).toBeGreaterThan(before);
 
   expect(urls.length).toBeGreaterThan(0);
   const params = new URL(urls[0]).searchParams;

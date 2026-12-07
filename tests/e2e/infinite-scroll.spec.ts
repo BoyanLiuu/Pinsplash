@@ -6,13 +6,15 @@ import { pageSizeFor } from "@/lib/feed/page-size";
 import { columnsForViewport } from "@/lib/masonry/breakpoints";
 
 import {
-  appendUntil,
+  appendToEnd,
   feedEnd,
   feedLoading,
   gotoWall,
-  measureWall,
+  boxesByHref,
+  mountedCount,
   scrollToBottom,
   settle,
+  wallHeight,
   watchFeedRequests,
 } from "./helpers/wall";
 
@@ -65,8 +67,14 @@ for (const { width, height } of LOAD_WIDTHS) {
     // window, not real work), 2.4 s across the five.
     await settle(page);
 
-    // The whole point of seeding the store with the server's page.
-    expect(await page.locator(".masonry-tile").count()).toBe(FIRST_PAGE_SIZE);
+    // **A window of the server's page, not all of it.** From M6 the wall mounts
+    // about forty tiles whatever the feed holds, and at load that is however
+    // many fit the viewport plus half a viewport of overscan — so this asserts
+    // the window is populated and bounded by the page, not that it is the page.
+    // The property under test is the one below: nothing was *fetched*.
+    const mounted = await mountedCount(page);
+    expect(mounted).toBeGreaterThan(0);
+    expect(mounted).toBeLessThanOrEqual(FIRST_PAGE_SIZE);
     expect(
       requests,
       `unexpected feed requests: ${requests.join(", ")}`,
@@ -114,11 +122,14 @@ test("continues the feed on a viewport taller than the wall", async ({
   ).toBe(true);
 
   // The feed continues anyway, because the end of it is genuinely visible — the
-  // one case where fetching at once is obviously right.
+  // one case where fetching at once is obviously right. Measured by the wall's
+  // height rather than by mounted tiles: the window stops growing long before
+  // the feed does.
+  const before = await wallHeight(page);
   release();
   await expect
-    .poll(() => page.locator(".masonry-tile").count(), { timeout: 15000 })
-    .toBeGreaterThan(FIRST_PAGE_SIZE);
+    .poll(() => wallHeight(page), { timeout: 15000 })
+    .toBeGreaterThan(before);
 });
 
 test("continues from the server's cursor, at the column count's page size", async ({
@@ -144,18 +155,16 @@ test("continues from the server's cursor, at the column count's page size", asyn
 
 test("reaches the end of the library, and says so", async ({ page }) => {
   await gotoWall(page, WIDTH);
-  // `appendUntil` waits for the count to actually grow rather than for a fixed
+  // `appendToEnd` waits for the wall to actually grow rather than for a fixed
   // delay, which is what stops this from reading a slow response as the end of
-  // the feed. A local copy with a 400 ms wait did exactly that.
-  const total = await appendUntil(page, FIXTURE_PINS.length);
+  // the feed, and returns `aria-setsize` — the feed's real total, which is exact
+  // once the feed is exhausted and `-1` before that.
+  const total = await appendToEnd(page);
 
   // Every pin in the fixture, exactly once — which is `mergePins` and the keyset
-  // cursor agreeing over the whole feed rather than over two pages.
+  // cursor agreeing over the whole feed rather than over two pages. Read from
+  // `aria-setsize`, because the DOM now holds a window rather than the feed.
   expect(total).toBe(FIXTURE_PINS.length);
-  const hrefs = await page
-    .locator(".tile-link")
-    .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  expect(new Set(hrefs).size).toBe(hrefs.length);
 
   // And the reader is told, rather than left scrolling at a wall that has
   // quietly stopped growing.
@@ -168,30 +177,49 @@ test("never moves a tile that is already on screen", async ({ page }) => {
   // wall, so every tile the reader is looking at jumps — while they are
   // scrolling, which is when they are least able to tell what moved. A full
   // relayout is the natural implementation and looks correct in a screenshot.
+  //
+  // **Compared by `href`, and polled.** The first version took the boxes of the
+  // first forty tiles, scrolled to the bottom to append, and compared the first
+  // forty again — but M6 unmounts the tiles it had just measured, so it was
+  // comparing whatever happened to be in those DOM slots afterwards. Matching on
+  // the link makes it about the pins rather than the positions in a list that
+  // now changes.
   await gotoWall(page, WIDTH);
 
-  // Through `measureWall`, not a local copy of the same `getBoundingClientRect`
-  // loop: its boxes are container-relative, which is scroll-invariant, and
-  // `helpers/wall.ts` exists so that the `.masonry-tile` selector and that
-  // arithmetic live in one place. A missed copy does not throw — it silently
-  // reports viewport-relative coordinates, which near the top of the page look
-  // entirely plausible, and this is the spec whose whole job is noticing
-  // movement.
-  const boxesOf = async (count: number) =>
-    (await measureWall(page)).tiles
-      .slice(0, count)
-      .map(({ left, top, width, height }) => ({
-        left: Math.round(left),
-        top: Math.round(top),
-        width: Math.round(width),
-        height: Math.round(height),
-      }));
+  const before = await boxesByHref(page);
+  expect(before.size).toBeGreaterThan(0);
 
-  const before = await boxesOf(FIRST_PAGE_SIZE);
+  const beforeHeight = await wallHeight(page);
   await scrollToBottom(page);
   await expect
-    .poll(() => page.locator(".masonry-tile").count())
-    .toBeGreaterThan(FIRST_PAGE_SIZE);
+    .poll(() => wallHeight(page), { timeout: 15000 })
+    .toBeGreaterThan(beforeHeight);
 
-  expect(await boxesOf(FIRST_PAGE_SIZE)).toEqual(before);
+  // Back to where those tiles were, so they are mounted again and comparable.
+  // Polled on *comparability*, not on the mounted count: tiles are always
+  // mounted, so waiting for "some tiles exist" returned immediately and the
+  // original ones had not necessarily come back yet — which is how this flaked
+  // under a parallel run while passing on its own.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const comparable = async () => {
+    const now = await boxesByHref(page);
+    return [...now].filter(([href]) => before.has(href)).length;
+  };
+  await expect.poll(comparable, { timeout: 10000 }).toBeGreaterThan(5);
+
+  const after = await boxesByHref(page);
+  // Container-relative, so scrolling does not enter into it: every tile that is
+  // mounted in both is in exactly the same box.
+  let compared = 0;
+  for (const [href, box] of after) {
+    const original = before.get(href);
+    if (!original) continue;
+    compared += 1;
+    expect(box, `tile ${href} moved when a page was appended`).toEqual(
+      original,
+    );
+  }
+  expect(compared, "no tiles were comparable before and after").toBeGreaterThan(
+    5,
+  );
 });

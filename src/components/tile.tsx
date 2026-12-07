@@ -35,17 +35,38 @@ export const Tile = ({
   pin,
   vars,
   eager,
+  position,
+  setSize,
 }: {
   pin: Pin;
   /** This tile's position at all four column counts — see `first-paint.ts`. */
   vars: StyleWithVars;
   /** One of the first tiles: on screen on load, and preloaded in the head. */
   eager: boolean;
+  /** `aria-posinset`: this tile's place in the feed, counting from one. */
+  position: number;
+  /** `aria-setsize`: the feed's total, or `-1` while pages are still arriving. */
+  setSize: number;
 }) => {
   const style: StyleWithVars = { ...vars, backgroundColor: pin.dominantColor };
 
   return (
-    <div className="masonry-tile" style={style}>
+    <div
+      // `role="listitem"` with its position, because the wall is a list of
+      // absolutely positioned boxes and M6 keeps only about forty of them in the
+      // DOM — so these two attributes are the only thing telling a screen reader
+      // that this is tile 912 of a feed, rather than one of forty things
+      // (ARCHITECTURE §6.2).
+      role="listitem"
+      // The focus tracker reads this to know which pin holds focus, by ID
+      // rather than by index — a page arriving ahead of it would shift every
+      // index after it (ARCHITECTURE §6.2).
+      data-pin-id={pin.id}
+      aria-posinset={position}
+      aria-setsize={setSize}
+      className="masonry-tile"
+      style={style}
+    >
       <TileImage
         href={photoHref(pin.id)}
         // The image's `alt` is the link's accessible name. `altText` is never

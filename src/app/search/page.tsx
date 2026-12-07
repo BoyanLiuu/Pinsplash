@@ -75,6 +75,7 @@ const SearchResults = async ({
         key={feedKey(feedQuery).join("|")}
         query={feedQuery}
         firstPage={firstPage}
+        label={`Results for ${query}`}
       />
     </>
   );

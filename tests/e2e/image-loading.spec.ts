@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
 import { EAGER_TILES } from "@/lib/images/preload";
 import { AIC_ORIGIN, UNSPLASH_ORIGIN } from "@/lib/images/resolve-images";
 
-import { gotoWall } from "./helpers/wall";
+import { gotoWall, mountedCount } from "./helpers/wall";
 
 /**
  * Every image on the first screen actually loads — from both libraries.
@@ -54,7 +53,15 @@ test("decodes an image from each source, with no blocked requests", async ({
   // clean page while eight artworks showed Retry. Counting what is there cannot
   // see what is missing.
   await expect(page.getByRole("button", { name: /Retry/ })).toHaveCount(0);
-  expect(loaded).toHaveLength(FIRST_PAGE_SIZE);
+  // One image per **mounted** tile. From M6 the wall holds a window rather than
+  // the whole page, so the invariant is "every tile in the DOM has an image",
+  // not "there are forty images".
+  const mounted = await mountedCount(page);
+  expect(loaded).toHaveLength(mounted);
+  // And a floor, which the old `FIRST_PAGE_SIZE` comparison provided for free: a
+  // window that collapsed to three tiles would satisfy the equality above while
+  // the feed showed almost nothing.
+  expect(mounted).toBeGreaterThanOrEqual(EAGER_TILES);
 
   // The eager tiles are the ones guaranteed to have been requested by now.
   const eager = loaded.slice(0, EAGER_TILES);

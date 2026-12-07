@@ -46,6 +46,7 @@ export default async function HomePage() {
         key={feedKey(query).join("|")}
         query={query}
         firstPage={firstPage}
+        label="Photographs and artworks"
       />
     </AppShell>
   );

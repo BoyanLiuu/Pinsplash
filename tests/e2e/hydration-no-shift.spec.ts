@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
 import type { Browser } from "@playwright/test";
 
-import { VIEWPORT_HEIGHT, measureWall, openWall } from "./helpers/wall";
+import {
+  VIEWPORT_HEIGHT,
+  WIDTH_PER_COLUMN_COUNT,
+  boxesByHref,
+  openWall,
+} from "./helpers/wall";
 
 /**
  * Nothing moves once the page is on screen.
@@ -22,49 +27,64 @@ import { VIEWPORT_HEIGHT, measureWall, openWall } from "./helpers/wall";
  *   produce with the positions the HTML alone produces. This catches a client
  *   layout that is wrong but *stable*, which a CLS of 0 would report as fine.
  *
- * One width, because nothing in the browser is width-aware yet. **M6 should
- * widen this to `WIDTH_PER_COLUMN_COUNT`**: once the client owns the wall, its
- * first render has to reproduce the server's markup at every column count, and
- * one width would only prove it at one.
+ * **M6 changed what "every tile" means.** The scripts now legitimately *remove*
+ * tiles — the wall mounts a window of about forty and the server rendered all
+ * forty of page one — so comparing the two lists by length is no longer the
+ * property. What still has to hold, and is what N1 is about, is that every tile
+ * the browser keeps is in exactly the box the HTML gave it. So the comparison is
+ * keyed by `href`: for each tile mounted with scripts on, the same tile with
+ * scripts off must have the same box.
+ *
+ * **Every column count, from M6.** The note here used to say one width was
+ * enough "because nothing in the browser is width-aware yet", and M6 made that
+ * false: the client now reads the column count from `matchMedia` to window the
+ * feed and to anchor a resize. One width would prove the agreement at one
+ * column count and say nothing about the other three — and the scrollbar-width
+ * disagreement between `matchMedia` and a pixel measurement is exactly the kind
+ * of bug that only appears at one breakpoint.
  */
 
-const WIDTH = 1200;
-
-/** Every tile's box, rounded, so the two runs compare as plain integers. */
-const roundedBoxes = async (
+/** The wall's tile boxes at a width, with scripts on or off. */
+const boxesAt = async (
   browser: Browser,
   baseURL: string,
+  width: number,
   javaScriptEnabled: boolean,
 ) => {
   const { context, page } = await openWall(browser, baseURL, {
-    width: WIDTH,
+    width,
     javaScriptEnabled,
   });
-  const { tiles } = await measureWall(page);
+  const boxes = await boxesByHref(page);
   await context.close();
-  return tiles.map(({ left, top, width, height }) => ({
-    left: Math.round(left),
-    top: Math.round(top),
-    width: Math.round(width),
-    height: Math.round(height),
-  }));
+  return boxes;
 };
 
-test("the scripts put every tile exactly where the HTML alone did", async ({
-  browser,
-  baseURL,
-}) => {
-  const [withScripts, withoutScripts] = await Promise.all([
-    roundedBoxes(browser, baseURL!, true),
-    roundedBoxes(browser, baseURL!, false),
-  ]);
+for (const { width, columns } of WIDTH_PER_COLUMN_COUNT) {
+  test(`the scripts put every tile where the HTML did, at ${columns} columns`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const [withScripts, withoutScripts] = await Promise.all([
+      boxesAt(browser, baseURL!, width, true),
+      boxesAt(browser, baseURL!, width, false),
+    ]);
 
-  expect(withScripts).toHaveLength(withoutScripts.length);
-  // Exact, to the pixel, because both runs are the same viewport and the same
-  // HTML — any difference at all means something in the browser recomputed a
-  // position the server had already decided.
-  expect(withScripts).toEqual(withoutScripts);
-});
+    // The window is a non-empty subset of what the HTML rendered.
+    expect(withScripts.size).toBeGreaterThan(0);
+    expect(withScripts.size).toBeLessThanOrEqual(withoutScripts.size);
+
+    // Exact, to the pixel, for every tile the browser kept: both runs are the
+    // same viewport and the same HTML, so any difference means something
+    // recomputed a position the server had already decided.
+    for (const [href, box] of withScripts) {
+      expect(
+        withoutScripts.get(href),
+        `tile ${href} is not in the HTML`,
+      ).toEqual(box);
+    }
+  });
+}
 
 test("reports no layout shift while the feed loads", async ({ page }) => {
   // The observer is installed before any of the page's own code runs, so it sees
@@ -93,7 +113,7 @@ test("reports no layout shift while the feed loads", async ({ page }) => {
     }).observe({ type: "layout-shift", buffered: true });
   });
 
-  await page.setViewportSize({ width: WIDTH, height: VIEWPORT_HEIGHT });
+  await page.setViewportSize({ width: 1200, height: VIEWPORT_HEIGHT });
   await page.goto("/");
   await page.locator(".masonry-tile").first().waitFor();
   // Hydration and any effect that follows it have had their chance by the time

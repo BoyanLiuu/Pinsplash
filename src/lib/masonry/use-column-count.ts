@@ -24,10 +24,13 @@ import type { ColumnCount } from "@/lib/masonry/breakpoints";
  * once per crossing. That is what removes the need for §6.1's assumed 150 ms
  * resize debounce.
  *
- * **Nothing rendered depends on this value at M5** — it sets how many pins the
- * *next* page asks for, which is a URL, not markup. So the server snapshot below
- * can be the base count without risking a hydration mismatch. M6 is where the
- * column count starts deciding what is mounted, and it will need more care.
+ * **At M6 this decides what is mounted**, not just what the next page asks for.
+ * The server snapshot below is still `BASE_COLUMNS`, which means the first
+ * client value is a *correction* rather than a change — so `useResizeAnchor`
+ * deliberately ignores it, because restoring a scroll position read against the
+ * 2-column layout would throw a reader who reloaded deep in the feed. The
+ * snapshot stays safe for markup for the M5 reason: the first paint's four
+ * layouts are chosen by CSS, not by this hook.
  */
 
 /**

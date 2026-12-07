@@ -1,12 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
-
 import {
   feedError,
   feedLoading,
   gotoWall,
   scrollToBottom,
+  wallHeight,
 } from "./helpers/wall";
 
 /**
@@ -42,6 +41,7 @@ test("shows the error state, then continues from the same cursor", async ({
   });
 
   await gotoWall(page, WIDTH);
+  const heightBefore = await wallHeight(page);
   await scrollToBottom(page);
 
   // Two retries happen first with doubling backoff, so the reader is not told
@@ -55,8 +55,10 @@ test("shows the error state, then continues from the same cursor", async ({
     errorRow.getByRole("button", { name: /Try again/ }),
   ).toBeVisible();
 
-  // The wall still holds everything it had. An error must not discard pages.
-  expect(await page.locator(".masonry-tile").count()).toBe(FIRST_PAGE_SIZE);
+  // The wall still holds everything it had. An error must not discard pages —
+  // measured by the wall's height, which is the tallest column's full extent
+  // whatever is mounted, because from M6 the DOM holds only a window.
+  expect(await wallHeight(page)).toBe(heightBefore);
 
   const cursorsBeforeRetry = [...cursors];
   // Every attempt so far asked for the *same* cursor — the one after the
@@ -75,9 +77,7 @@ test("shows the error state, then continues from the same cursor", async ({
   await expect(feedLoading(page)).toBeVisible();
 
   // The feed continues: more tiles, and no page re-requested from scratch.
-  await expect
-    .poll(() => page.locator(".masonry-tile").count())
-    .toBeGreaterThan(FIRST_PAGE_SIZE);
+  await expect.poll(() => wallHeight(page)).toBeGreaterThan(heightBefore);
   await expect(errorRow).toBeHidden();
   expect(
     cursors.filter((cursor) => cursor === null),

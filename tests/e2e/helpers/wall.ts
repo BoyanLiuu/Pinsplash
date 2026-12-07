@@ -169,14 +169,14 @@ export const tileUrls = async (index: number): Promise<Set<string>> => {
  * elements were all "complete". Three specs had their own copy of this
  * predicate and only one carried the reason.
  */
-export const isDecoded = (image: Locator) =>
+const isDecodedImage = (image: Locator) =>
   image.evaluate((element) => {
     const img = element as HTMLImageElement;
     return img.complete && img.naturalWidth > 0;
   });
 
 export const expectDecoded = (image: Locator, message: string) =>
-  expect.poll(() => isDecoded(image), { message }).toBe(true);
+  expect.poll(() => isDecodedImage(image), { message }).toBe(true);
 
 /**
  * The wall on the shared `page` fixture, at a width.
@@ -202,7 +202,7 @@ export const gotoWall = async (
  *
  * Matching the sentence — `/everything in the library/i` — put the end-of-feed
  * copy in four files, and one of them failed *silently and slowly*:
- * `appendUntil` polls for it, so a reworded sentence would never match and every
+ * `appendToEnd` polls for it, so a reworded sentence would never match and every
  * round would burn the full timeout before giving up, turning an end-of-feed
  * assertion into a slow pass. `data-feed-end` cannot be reworded by accident.
  *
@@ -227,40 +227,68 @@ export const scrollToBottom = (page: Page) =>
   page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
 /**
- * Scroll until the feed holds at least `minTiles`, or it genuinely ends.
+ * How many tiles are in the DOM right now.
  *
- * One scroll to the bottom appends one page: the sentinel has to be crossed
- * *again* after that page lands, and the content that moves it is the content
- * that just arrived. Each round therefore waits for the count to actually grow
- * rather than for a fixed delay — a 250 ms wait stopped at 56 tiles and reported
- * it as the end of the feed.
- *
- * Returns the count it reached, so a caller can assert on it instead of assuming.
+ * **Not the feed's size.** From M6 the wall mounts only a window of about forty
+ * tiles whatever the feed's depth, so a spec that wants "how big is the feed"
+ * wants `feedSetSize` or `wallHeight` instead — several specs asserted
+ * `count === FIRST_PAGE_SIZE` and had to be corrected when windowing landed.
  */
-export const appendUntil = async (
-  page: Page,
-  minTiles: number,
-): Promise<number> => {
-  const tiles = page.locator(".masonry-tile");
+export const mountedCount = (page: Page) =>
+  page.locator(".masonry-tile").count();
+
+/**
+ * The wall's full height in pixels.
+ *
+ * Set explicitly from the layout and kept at the tallest column's extent even
+ * when tiles unmount, which is what keeps the scrollbar honest (§6.2) — and what
+ * makes it the right proxy for "the feed grew" or "the feed still has its
+ * pages".
+ */
+export const wallHeight = (page: Page) =>
+  page
+    .locator(".masonry")
+    .evaluate((wall) => wall.getBoundingClientRect().height);
+
+/**
+ * `aria-setsize` as the mounted tiles report it: the feed's total, or `-1` while
+ * pages are still arriving.
+ */
+const feedSetSizeOf = async (page: Page) => {
+  const value = await page
+    .locator(".masonry-tile")
+    .first()
+    .getAttribute("aria-setsize");
+  return Number(value);
+};
+
+/**
+ * Scroll to the very end of the feed, returning its total size.
+ *
+ * Each round waits for the wall to actually grow rather than for a fixed delay —
+ * a 250 ms wait stopped early and reported it as the end of the feed. Growth is
+ * measured by **height**, not by mounted tiles: from M6 the mounted count is a
+ * window and stops changing long before the feed does.
+ */
+export const appendToEnd = async (page: Page): Promise<number> => {
   const ended = feedEnd(page);
 
-  let count = await tiles.count();
-  while (count < minTiles) {
+  let height = await wallHeight(page);
+  for (let round = 0; round < 40; round += 1) {
     if (await ended.isVisible()) break;
     await scrollToBottom(page);
     try {
       await expect
-        .poll(() => tiles.count(), { timeout: 5000 })
-        .toBeGreaterThan(count);
+        .poll(() => wallHeight(page), { timeout: 5000 })
+        .toBeGreaterThan(height);
     } catch {
-      // No growth in five seconds and no end-of-feed marker: something is
-      // wrong, and the caller's assertion on the returned count is where it
-      // should surface.
+      // No growth in five seconds and no end marker: something is wrong, and the
+      // caller's assertion on the returned size is where it should surface.
       break;
     }
-    count = await tiles.count();
+    height = await wallHeight(page);
   }
-  return count;
+  return feedSetSizeOf(page);
 };
 
 /**
@@ -333,4 +361,106 @@ export const latchLoadingRow = async (page: Page) => {
       () =>
         (window as unknown as { __sawLoading?: boolean }).__sawLoading === true,
     );
+};
+
+/**
+ * The mounted DOM budget (ARCHITECTURE §6.2).
+ *
+ * Here rather than in `dom-budget.spec.ts`, because two specs assert it and the
+ * second had a bare `50` with none of the reasoning. `PAST_PRELOAD_INDEX` above
+ * was extracted for exactly that reason. The measurements behind the number are
+ * in `dom-budget.spec.ts`'s header; M13 is where §6.2's overscan is tuned, and
+ * this is the constant that moves with it.
+ */
+export const MOUNT_BUDGET = 56;
+
+/** The window's overscan, so a spec can say why the budget is what it is. */
+
+/** Every mounted tile's box keyed by `href`, rounded to whole pixels. */
+export const boxesByHref = async (page: Page) =>
+  new Map(
+    (await measureWall(page)).tiles.map(
+      ({ href, left, top, width, height }) => [
+        href,
+        {
+          left: Math.round(left),
+          top: Math.round(top),
+          width: Math.round(width),
+          height: Math.round(height),
+        },
+      ],
+    ),
+  );
+
+/** Which pin holds keyboard focus, or `null`. */
+export const focusedPin = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.activeElement
+        ?.closest("[data-pin-id]")
+        ?.getAttribute("data-pin-id") ?? null,
+  );
+
+/** Every mounted tile's `aria-posinset`, in DOM order. */
+export const mountedPositions = (page: Page) =>
+  page
+    .locator(".masonry-tile")
+    .evaluateAll((tiles) =>
+      tiles.map((tile) => Number(tile.getAttribute("aria-posinset"))),
+    );
+
+/** Is a given feed position mounted right now? */
+export const isMounted = async (page: Page, position: number) =>
+  (await page.locator(`[aria-posinset="${position}"]`).count()) > 0;
+
+/**
+ * Scroll to a fraction of the wall's height and **wait for the window to move**.
+ *
+ * The waiting is the point. `settle` is two animation frames, and its own doc
+ * says it is for asserting something has *not* happened — but the window update
+ * is rAF → `setState` → React's scheduler, which can land later. Every
+ * assertion built on `settle` as a positive wait was shaped so a stale read
+ * passes: "at or under the budget", "the list is sorted", "the pinned tile is
+ * still mounted" are all trivially true of a window that has not moved.
+ *
+ * The signal is **the mounted set changing at all**, which took three attempts
+ * to get right:
+ *
+ * - "the first mounted position has left" fails for a small scroll, because
+ *   overscan keeps it mounted — and it is *defeated by the thing under test* in
+ *   `focus-kept.spec.ts`, where position 1 is deliberately pinned.
+ * - "the trailing edge moved" fails near the bottom of the feed, where the last
+ *   tile stays in the window however far the reader scrolls.
+ * - The whole set covers both ends: near the top the trailing edge moves, near
+ *   the bottom the leading one does.
+ *
+ * And if the browser clamped the scroll to where it already was, nothing can
+ * move and there is nothing to wait for.
+ */
+export const scrollToFraction = async (page: Page, fraction: number) => {
+  const windowSignature = async () => (await mountedPositions(page)).join(",");
+  const before = await windowSignature();
+
+  const height = await wallHeight(page);
+  const moved = await page.evaluate((y) => {
+    const was = window.scrollY;
+    window.scrollTo(0, y);
+    // The browser clamps a target past the end of the document, so near the
+    // bottom two different fractions land on the same position — and then the
+    // window cannot move and there is nothing to wait for. Waiting anyway is how
+    // the last two steps of a sweep timed out.
+    return Math.abs(window.scrollY - was) > 1;
+  }, height * fraction);
+  if (!moved) return;
+
+  // A boolean predicate rather than `.not.toBe(before)`: the negated form with
+  // `expect.poll` did not behave as expected here — it timed out against a
+  // window that had provably moved (207 → 40, logged directly) — so the
+  // comparison is done inside the polled function where its semantics are
+  // unambiguous.
+  await expect
+    .poll(async () => (await windowSignature()) !== before, {
+      message: "the window never changed after a scroll that moved the page",
+    })
+    .toBe(true);
 };

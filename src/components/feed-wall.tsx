@@ -3,12 +3,14 @@
 import {
   useEffect,
   useEffectEvent,
+  useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 
+import { FeedEnd, FeedError, FeedLoading } from "@/components/feed-status";
 import { Masonry } from "@/components/masonry";
-import { Button } from "@/components/ui/button";
 import {
   connectionHint,
   prefetchViewports,
@@ -16,7 +18,14 @@ import {
 import type { Pin } from "@/lib/feed/pin";
 import type { FeedQuery } from "@/lib/feed/schema";
 import { useFeed } from "@/lib/feed/store";
+
+import { computeFirstPaint } from "@/lib/masonry/first-paint";
+import { mountedIndices } from "@/lib/masonry/find-window";
 import { useColumnCount } from "@/lib/masonry/use-column-count";
+import { useFocusedIndex } from "@/lib/masonry/use-focused-index";
+import { useResizeAnchor } from "@/lib/masonry/use-resize-anchor";
+import { useTabTraversal } from "@/lib/masonry/use-tab-traversal";
+import { useWindowRange } from "@/lib/masonry/use-window-range";
 import type { FeedPage } from "@/lib/server/feed-service";
 
 /**
@@ -57,24 +66,58 @@ import type { FeedPage } from "@/lib/server/feed-service";
 export const FeedWall = ({
   query,
   firstPage,
+  label,
 }: {
   query: FeedQuery;
   firstPage: FeedPage;
+  /** The list's accessible name — an unnamed list announces as just "list". */
+  label: string;
 }) => {
   // The server's page, advanced by the continuation. A plain array with a plain
   // setter: a `useState` setter is stable by React's contract and bails out on an
   // identical value, so neither the render loop an unstable callback caused nor
   // the idempotence check it needed can come back.
   const [pins, setPins] = useState<Pin[]>(firstPage.pins);
+  const [exhausted, setExhausted] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+
+  // One layout for the three jobs that need it: rendering, the visible window,
+  // and putting the reader back after a column-count change.
+  const paint = useMemo(() => computeFirstPaint(pins), [pins]);
+  const columns = useColumnCount();
+  const layout = paint.byColumns[columns];
+
+  const range = useWindowRange({ layout, columns, container });
+  const focused = useFocusedIndex(container, pins);
+  useResizeAnchor({ layout, columns, container });
+  // Tab off the last mounted tile has nowhere to go, because the next tile is
+  // not in the DOM — so it brings the next tiles in first. `exhausted` tells it
+  // when the end of the wall really is the end of the feed.
+  useTabTraversal({ container, hasMore: !exhausted });
+
+  // `range === null` before the first measurement, and on the server, which has
+  // no viewport — both mount everything, because the alternative is guessing a
+  // window and unmounting tiles the server correctly rendered.
+  const mounted = range ? mountedIndices(range, focused) : undefined;
 
   return (
     <>
-      <Masonry pins={pins} />
+      <Masonry
+        pins={pins}
+        paint={paint}
+        containerRef={container}
+        mounted={mounted}
+        // Only once the feed has ended is the count knowable; `-1` means
+        // "unknown" to a screen reader, which is the truth until then.
+        setSize={exhausted ? pins.length : -1}
+        label={label}
+      />
       {useHydrated() ? (
         <FeedContinuation
           query={query}
           firstPage={firstPage}
           onPins={setPins}
+          onExhausted={setExhausted}
         />
       ) : null}
     </>
@@ -135,10 +178,12 @@ const FeedContinuation = ({
   query,
   firstPage,
   onPins,
+  onExhausted,
 }: {
   query: FeedQuery;
   firstPage: FeedPage;
   onPins: (pins: Pin[]) => void;
+  onExhausted: (exhausted: boolean) => void;
 }) => {
   const columns = useColumnCount();
   const feed = useFeed({ query, firstPage, columns });
@@ -148,6 +193,9 @@ const FeedContinuation = ({
   // set a parent's state while rendering; the first value is the one already on
   // screen, so this changes nothing until a page actually arrives.
   useEffect(() => onPins(feed.pins), [feed.pins, onPins]);
+
+  // `aria-setsize` can only be honest once there is nothing more to come.
+  useEffect(() => onExhausted(!feed.hasMore), [feed.hasMore, onExhausted]);
 
   // The observer's callback has to reach the *current* `loadMore`, which is a
   // fresh closure every render and changes most often precisely while a page is
@@ -240,70 +288,3 @@ const FeedContinuation = ({
     </>
   );
 };
-
-/** One shape for all three rows below the wall, so their spacing cannot drift. */
-const FeedStatusRow = ({ children, ...props }: React.ComponentProps<"div">) => (
-  <div
-    className="flex flex-col items-center justify-center gap-3 py-10 text-sm text-muted-foreground"
-    {...props}
-  >
-    {children}
-  </div>
-);
-
-/**
- * The loading row (`impeccable/ux-6-infinite-scroll-loading-row.png`).
- *
- * On a fast connection the reader never sees it: the next page is asked for 1.5
- * viewports early and has arrived by the time the wall reaches it. This is what
- * the slow case looks like, not the normal one.
- */
-const FeedLoading = () => (
-  // Announced, because a reader who cannot see the spinner still needs to know
-  // the feed is working rather than finished. `data-feed-loading` is what the
-  // specs match: the role is shared with anything else that announces politely.
-  <FeedStatusRow role="status" data-feed-loading>
-    <span className="flex items-center">
-      <span className="size-4 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" />
-      <span className="ml-3">Loading more photos…</span>
-    </span>
-  </FeedStatusRow>
-);
-
-/**
- * The end of the feed — said plainly, so the reader knows to stop scrolling.
- *
- * The sentence depends on which feed ended. "That's everything in the library"
- * under six search results is simply false, and it is the kind of false that
- * makes a reader think the library is six photographs.
- */
-const FeedEnd = ({ kind }: { kind: FeedQuery["kind"] }) => (
-  <FeedStatusRow data-feed-end>
-    <p>
-      {kind === "home"
-        ? "That’s everything in the library."
-        : "That’s every match."}
-    </p>
-  </FeedStatusRow>
-);
-
-/**
- * A page that failed every retry (`impeccable/ux-15-fetch-error.png`).
- *
- * Retry continues from the cursor that failed rather than starting the feed
- * again, so the reader keeps their place and their scroll position.
- */
-const FeedError = ({ onRetry }: { onRetry: () => void }) => (
-  // `role="alert"` is right for an error with an action, but it is **not a
-  // usable test locator**: Next renders its own `role="alert"` route announcer
-  // into every page, so `getByRole("alert")` matches that instead and a spec
-  // written against it passes before this ever renders.
-  <FeedStatusRow role="alert" data-feed-error>
-    <p>Could not load more photos.</p>
-    {/* shadcn's own button, not a hand-styled one: the radius, the focus ring
-        and the height are the ones every other control in the app uses. */}
-    <Button variant="outline" size="sm" onClick={onRetry}>
-      Try again
-    </Button>
-  </FeedStatusRow>
-);
