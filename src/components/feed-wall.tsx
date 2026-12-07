@@ -130,6 +130,7 @@ const FeedWallInner = ({ query, firstPage, label }: FeedWallProps) => {
         // "unknown" to a screen reader, which is the truth until then.
         setSize={exhausted ? pins.length : -1}
         label={label}
+        wall="feed"
       />
       {useHydrated() ? (
         <FeedContinuation

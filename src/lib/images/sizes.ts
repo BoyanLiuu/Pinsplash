@@ -5,6 +5,7 @@ import {
   columnUnits,
   columnsForViewport,
   containerChrome,
+  pagePaddingForViewport,
 } from "@/lib/masonry/breakpoints";
 
 /**
@@ -52,14 +53,31 @@ const SIZE_BREAKPOINTS = [
   // ascending one would answer every screen with the narrowest rule.
 ].sort((a, b) => b - a);
 
-/** The CSS expression for one column's width at a given viewport width. */
-const columnExpression = (viewportWidth: number): string => {
+/**
+ * The CSS expression for one column's width at a given viewport width.
+ *
+ * `container` is how wide the wall itself is, in CSS. The feed's wall spans the
+ * page, so it is `100vw` minus the rail and the padding; the overlay's related
+ * wall spans a panel that is narrower than the viewport, and passing `100vw`
+ * for it is a promise the layout does not keep.
+ */
+const columnExpression = (viewportWidth: number, container: string): string => {
   const unitsWide = columnUnits(columnsForViewport(viewportWidth));
   // Rounded to two decimals: `calc()` is evaluated by the browser at full
   // precision, and the divisor's trailing digits would be bytes in every tile's
   // `sizes` for a fraction of a pixel.
-  return `calc((100vw - ${containerChrome(viewportWidth)}px) / ${Number(unitsWide.toFixed(2))})`;
+  return `calc(${container} / ${Number(unitsWide.toFixed(2))})`;
 };
+
+/** A `sizes` list over every breakpoint, for a wall of a given width. */
+const sizesFor = (container: (viewportWidth: number) => string): string =>
+  [
+    ...SIZE_BREAKPOINTS.map(
+      (minWidth) =>
+        `(min-width: ${minWidth}px) ${columnExpression(minWidth, container(minWidth))}`,
+    ),
+    columnExpression(0, container(0)),
+  ].join(", ");
 
 /**
  * `sizes`, built once at module load.
@@ -69,12 +87,34 @@ const columnExpression = (viewportWidth: number): string => {
  * The last entry carries no condition — it is the default below every
  * breakpoint.
  */
-export const TILE_SIZES = [
-  ...SIZE_BREAKPOINTS.map(
-    (minWidth) => `(min-width: ${minWidth}px) ${columnExpression(minWidth)}`,
-  ),
-  columnExpression(0),
-].join(", ");
+export const TILE_SIZES = sizesFor(
+  (viewportWidth) => `(100vw - ${containerChrome(viewportWidth)}px)`,
+);
+
+/**
+ * `sizes` for tiles inside the photo overlay's panel.
+ *
+ * **The same arithmetic against a different container**, because `sizes` is a
+ * promise about the rendered width and the panel is not the page. The overlay is
+ * `min(96vw, 72rem)` wide with `--pad` on each side, so at a 1,600 px viewport
+ * the related wall's column is about 208 px while `TILE_SIZES` promises 278 px —
+ * 34% over, which at a 2× device pixel ratio asks the browser to cover 556 px
+ * instead of 416 px and fetches a rung too high, forty times per opening.
+ *
+ * The column *count* still comes from the viewport, because that is what the
+ * stylesheet's media queries ask about — only the width being divided changes.
+ */
+export const OVERLAY_TILE_SIZES = sizesFor(
+  (viewportWidth) =>
+    // **No `var(--pad)` here**, which the first version used and which silently
+    // broke the whole thing: custom properties are not available to the `sizes`
+    // attribute — it is parsed before any CSS is applied — so the `calc()` was
+    // invalid, the browser fell back to `100vw`, and every related thumbnail
+    // fetched the *largest* rung (measured: 1,080 px for a 208 px tile, which is
+    // worse than the bug this was fixing). The padding is a number from the same
+    // breakpoint table the stylesheet uses, so it can simply be written out.
+    `(min(96vw, 72rem) - ${2 * pagePaddingForViewport(viewportWidth)}px)`,
+);
 
 /**
  * The request attributes a tile's `<img>` and its preload must both carry.
@@ -101,3 +141,46 @@ export const IMAGE_REQUEST_ATTRS = {
   fetchPriority: "auto",
   referrerPolicy: "no-referrer",
 } as const;
+
+/**
+ * `sizes` for the detail view's one large image, given its shape.
+ *
+ * **Not `TILE_SIZES`.** A tile is one column wide; the detail image is the
+ * widest thing in the app, and declaring a tile's width here would have every
+ * browser pick a rung several times too small and then upscale it — the one
+ * place in this app where a soft image is actually visible, because it is shown
+ * at full size rather than thumbnail size.
+ *
+ * The three rules follow the overlay's own layout rather than the wall's
+ * columns: above 1024 px the image column is about 60% of the panel, which is
+ * itself inset from the viewport; between 640 and 1024 the panel stacks, so the
+ * image is the full panel; below that it is the full screen.
+ *
+ * **Each is capped by the image's own height**, which is what makes this a
+ * function of the pin rather than a constant. `detail-image.tsx` limits the box
+ * to `MAX_DETAIL_HEIGHT` and lets the width follow the aspect ratio, so for a
+ * portrait pin the rendered width is nowhere near the viewport fraction — a
+ * review measured a 2,441 × 3,254 image drawn **408 px** wide while this
+ * declared 60vw (960 px), and the browser duly fetched the 1,080 px rung. The
+ * `min()` makes the promise true for both shapes: landscape is bounded by the
+ * column, portrait by the height.
+ */
+export const detailSizes = (pin: { width: number; height: number }): string => {
+  const cap = `calc(${MAX_DETAIL_HEIGHT} * ${(pin.width / pin.height).toFixed(3)})`;
+  return [
+    `(min-width: 1024px) min(60vw, ${cap})`,
+    `(min-width: 640px) min(92vw, ${cap})`,
+    `min(100vw, ${cap})`,
+  ].join(", ");
+};
+
+/**
+ * The tallest the detail image may be drawn.
+ *
+ * Here rather than in `detail-image.tsx` because `detailSizes` above has to
+ * agree with it exactly: the component caps the box at this height, and the
+ * `sizes` attribute promises a width derived from the same number. Two copies
+ * would make the promise quietly wrong, which is the failure that produced a
+ * 1,080 px download for a 408 px image.
+ */
+export const MAX_DETAIL_HEIGHT = "68vh";

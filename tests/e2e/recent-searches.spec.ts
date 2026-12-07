@@ -25,6 +25,26 @@ const WIDTH = 1200;
 const recentList = (page: Page) =>
   page.getByRole("list", { name: "Recent searches" });
 
+/**
+ * Wait until a search has actually been written to this device.
+ *
+ * **Recording needs hydration**, because it happens in an effect once the
+ * results are on screen — so navigating away immediately is a race with it, and
+ * under full-suite parallel load these specs failed about 1 run in 15, a
+ * different one each time. Awaiting the storage write is the positive wait: it
+ * is the thing the next assertion depends on, rather than a proxy for it.
+ */
+const waitForRecent = (page: Page, query: string) =>
+  expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => window.localStorage.getItem("pinsplash.recent.v1") ?? "",
+        ),
+      { message: `"${query}" was never recorded` },
+    )
+    .toContain(query);
+
 const entry = (page: Page, query: string) =>
   recentList(page).getByRole("link", { name: query, exact: true });
 
@@ -36,6 +56,7 @@ test("a search run from the header form is remembered", async ({ page }) => {
   await header.press("Enter");
   await expect(page).toHaveURL(/q=mountains/);
   await waitForWall(page);
+  await waitForRecent(page, "mountains");
 
   await page.goto("/search");
   await expect(entry(page, "mountains")).toBeVisible();
@@ -45,6 +66,7 @@ test("a search opened from a link is remembered", async ({ page }) => {
   // The shared-link case: no typing happened at all, so nothing in the field
   // could have recorded it.
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
+  await waitForRecent(page, "sea");
 
   await page.goto("/search");
   await expect(entry(page, "sea")).toBeVisible();
@@ -68,6 +90,7 @@ test("a remembered search can be removed, and stays removed", async ({
   page,
 }) => {
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
+  await waitForRecent(page, "sea");
   await page.goto("/search");
   await expect(entry(page, "sea")).toBeVisible();
 
@@ -95,6 +118,7 @@ test("the list keeps the most recent first, without duplicates", async ({
   // deliberately so — the prototype waits 1.2 s before recording at all.
   for (const q of ["sea", "mountains", "Sea"]) {
     await gotoWall(page, WIDTH, { path: `/search?q=${q}` });
+    await waitForRecent(page, q);
   }
   await page.goto("/search");
 

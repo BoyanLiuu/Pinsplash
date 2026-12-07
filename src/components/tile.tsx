@@ -37,12 +37,15 @@ export const Tile = ({
   eager,
   position,
   setSize,
+  sizes,
 }: {
   pin: Pin;
   /** This tile's position at all four column counts — see `first-paint.ts`. */
   vars: StyleWithVars;
   /** One of the first tiles: on screen on load, and preloaded in the head. */
   eager: boolean;
+  /** How wide this tile renders, in CSS — the page's wall and the overlay's differ. */
+  sizes: string;
   /** `aria-posinset`: this tile's place in the feed, counting from one. */
   position: number;
   /** `aria-setsize`: the feed's total, or `-1` while pages are still arriving. */
@@ -75,6 +78,7 @@ export const Tile = ({
         alt={pin.altText}
         {...imageAttrs(pin.images)}
         eager={eager}
+        sizes={sizes}
       />
     </div>
   );

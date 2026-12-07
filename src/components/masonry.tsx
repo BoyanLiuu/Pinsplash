@@ -1,6 +1,7 @@
 import { Tile } from "@/components/tile";
 import type { Pin } from "@/lib/feed/pin";
 import { EAGER_TILES, preloadFirstTiles } from "@/lib/images/preload";
+import { OVERLAY_TILE_SIZES, TILE_SIZES } from "@/lib/images/sizes";
 import { masonryVars, tileVars } from "@/lib/masonry/first-paint";
 import type { FirstPaint } from "@/lib/masonry/first-paint";
 
@@ -33,6 +34,18 @@ import type { FirstPaint } from "@/lib/masonry/first-paint";
  * appended tiles correct at all four column counts instead of only the active
  * one. 207 pins across four counts measured at 10.7 µs, linear in the feed.
  */
+/**
+ * Which wall a `Masonry` is, named so the three consumers cannot drift.
+ *
+ * The producer was already type-safe; the readers were string literals — the
+ * overlay's focus fallback, the spec helper's scope, and two assertions. Rename
+ * the attribute with those spelled out and the focus fallback silently stops
+ * finding the wall, which is a branch no spec covers.
+ */
+export const FEED_WALL = "feed";
+export const RELATED_WALL = "related";
+export type WallKind = typeof FEED_WALL | typeof RELATED_WALL;
+
 export const Masonry = ({
   pins,
   paint,
@@ -40,6 +53,7 @@ export const Masonry = ({
   mounted,
   setSize,
   label,
+  wall,
 }: {
   pins: readonly Pin[];
   /**
@@ -72,10 +86,38 @@ export const Masonry = ({
   setSize: number;
   /** What the list is: "Photographs", "Results for sea". */
   label: string;
+  /**
+   * Which wall this is, as a stable hook for the specs.
+   *
+   * There can be two on screen at once from M8: the feed, and the related wall
+   * inside the photo overlay. Every "what is mounted" helper has to mean the
+   * feed, and both alternatives for telling them apart are bad — DOM order (the
+   * dependency the feed sentinel and the current topic tab were just fixed for)
+   * or matching the accessible label, which is copy and moves. This is neither.
+   */
+  wall: WallKind;
 }) => {
-  // Asked for during render, which is what lets React hoist them into the head
-  // of the same streamed response.
-  preloadFirstTiles(pins);
+  /**
+   * `sizes` follows the wall, not the viewport.
+   *
+   * The feed's wall spans the page; the overlay's related wall spans a panel
+   * narrower than it. `sizes` is a promise about the *rendered* width, so one
+   * constant for both over-promises by a third inside the panel and fetches a
+   * rung too high for every thumbnail (`OVERLAY_TILE_SIZES` has the numbers).
+   */
+  const tileSizes = wall === FEED_WALL ? TILE_SIZES : OVERLAY_TILE_SIZES;
+  /**
+   * **Only the feed's wall preloads, and the `wall` prop is what says so.**
+   *
+   * §6.3 preloads the first ten tiles because they are the first screen. The
+   * related wall is not a first screen: on the cold photo page it is *below* the
+   * detail image, and in the overlay it arrives with it — so preloading ten of
+   * its thumbnails put them in the head ahead of the one image the reader
+   * actually opened, which is `fetchPriority="high"` in body markup with no
+   * preload of its own. Whether a wall is the first screen is a property of the
+   * host, not of this component, which is exactly what `wall` already carries.
+   */
+  if (wall === FEED_WALL) preloadFirstTiles(pins);
 
   const indices = mounted ?? pins.map((_, index) => index);
 
@@ -91,6 +133,13 @@ export const Masonry = ({
       */}
       <div
         ref={containerRef}
+        data-wall={wall}
+        // Focusable only by script, never by Tab. The photo overlay focuses the
+        // wall when the tile that opened it has since left the window, so that
+        // closing an overlay can never drop focus to the document
+        // (`photo-overlay.tsx`). `-1` keeps it out of the tab order, so the
+        // reader's own Tab sequence is unchanged.
+        tabIndex={-1}
         role="list"
         // Named, because an unnamed list is announced as just "list". From M7
         // this is the only thing distinguishing "search results" from the
@@ -112,9 +161,13 @@ export const Masonry = ({
               key={pins[index].id}
               pin={pins[index]}
               vars={tileVars(paint, index)}
-              eager={index < EAGER_TILES}
+              // Eager only on the feed's wall: §6.3's "first screen" is the
+              // page's, and the related wall is below the detail image on the
+              // cold page and arrives with it in the overlay.
+              eager={wall === FEED_WALL && index < EAGER_TILES}
               position={index + 1}
               setSize={setSize}
+              sizes={tileSizes}
             />
           ),
         )}

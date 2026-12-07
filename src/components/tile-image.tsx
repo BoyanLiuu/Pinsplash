@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { IMAGE_REQUEST_ATTRS, TILE_SIZES } from "@/lib/images/sizes";
+import { IMAGE_REQUEST_ATTRS } from "@/lib/images/sizes";
 
 /**
  * One tile's image: requested by the HTML, revealed by the browser, retried if
@@ -44,6 +44,7 @@ export const TileImage = ({
   width,
   height,
   eager,
+  sizes,
 }: {
   /** The image's own page. The link is stretched across the whole tile. */
   href: string;
@@ -55,6 +56,14 @@ export const TileImage = ({
   height: number;
   /** True for the first tiles, which are on screen and are also preloaded. */
   eager: boolean;
+  /**
+   * How wide this tile will be rendered, in CSS.
+   *
+   * A prop rather than the `TILE_SIZES` constant, because the overlay's related
+   * wall is narrower than the page and a `sizes` that describes the page is a
+   * promise the panel does not keep — see `OVERLAY_TILE_SIZES`.
+   */
+  sizes: string;
 }) => {
   const ref = useRef<HTMLImageElement>(null);
   // `true` so the server's HTML is a visible image — see the note above.
@@ -221,7 +230,7 @@ export const TileImage = ({
         alt={alt}
         src={src}
         srcSet={srcSet}
-        sizes={TILE_SIZES}
+        sizes={sizes}
         width={width}
         height={height}
         // Eager for the first tiles, which are on screen anyway and already have a

@@ -96,12 +96,15 @@ export type WallMeasurement = {
  * of the same list.
  */
 export const measureWall = (page: Page): Promise<WallMeasurement> =>
-  page.evaluate(() => {
-    const frame = document.querySelector(".masonry")!.getBoundingClientRect();
+  wall(page).evaluate((element) => {
+    // From the element the locator found, not a fresh `document.querySelector`:
+    // M8's overlay puts a second `.masonry` on the page for related images, and
+    // the retained DOM of a previous route can hold a third.
+    const frame = element.getBoundingClientRect();
     return {
       containerWidth: frame.width,
       containerHeight: frame.height,
-      tiles: [...document.querySelectorAll(".masonry-tile")].map((tile) => {
+      tiles: [...element.querySelectorAll(".masonry-tile")].map((tile) => {
         const box = tile.getBoundingClientRect();
         return {
           // The tile is the positioned box; the link is the child stretched
@@ -262,7 +265,12 @@ export const scrollToBottom = (page: Page) =>
  * artifact of the instrument.
  *
  * So every "what is mounted" helper below is scoped through here. `:visible`
- * is the discriminator because the retained wall has no box at all.
+ * is what excludes the retained wall, which has no box at all, and
+ * `data-wall="feed"` is what excludes the *related* wall M8 puts inside the
+ * photo overlay — a second real, visible `role="list"` of tiles on the same
+ * screen. Neither DOM order nor the accessible label would do: order is the
+ * dependency the feed sentinel and the topic tab were just fixed for, and the
+ * label is copy.
  *
  * **No blanket guard test over the specs**, which was considered: a rule that
  * forbade a bare `.masonry-tile` locator in a spec would flag 14 call sites of
@@ -271,7 +279,7 @@ export const scrollToBottom = (page: Page) =>
  * so the hazard is handled where it bites — anything run after a *client-side*
  * navigation goes through `waitForWall` or a helper below.
  */
-export const wall = (page: Page) => page.locator("[role=list]:visible");
+export const wall = (page: Page) => page.locator('[data-wall="feed"]:visible');
 
 export const mountedCount = (page: Page) =>
   wall(page).locator(".masonry-tile").count();
@@ -285,16 +293,14 @@ export const mountedCount = (page: Page) =>
  * pages".
  */
 export const wallHeight = (page: Page) =>
-  page
-    .locator(".masonry")
-    .evaluate((wall) => wall.getBoundingClientRect().height);
+  wall(page).evaluate((element) => element.getBoundingClientRect().height);
 
 /**
  * `aria-setsize` as the mounted tiles report it: the feed's total, or `-1` while
  * pages are still arriving.
  */
 const feedSetSizeOf = async (page: Page) => {
-  const value = await page
+  const value = await wall(page)
     .locator(".masonry-tile")
     .first()
     .getAttribute("aria-setsize");
@@ -511,6 +517,60 @@ export const mountedPinIds = (page: Page) =>
     .evaluateAll((tiles) =>
       tiles.map((tile) => tile.getAttribute("data-pin-id")!),
     );
+
+/**
+ * A tile that is already fully inside the viewport.
+ *
+ * **So that clicking it does not move the page.** `locator.click()` scrolls its
+ * target into view first, through CDP rather than any JavaScript scroll API, and
+ * that scroll is invisible to every probe — it cost an afternoon of hunting a
+ * product bug that did not exist (`overlay-return.spec.ts` tells the story). A
+ * tile the reader can already see needs no scrolling, which is also what a
+ * reader actually clicks.
+ *
+ * Returns the tile's link, and the pin id so the caller can assert on it.
+ */
+export const tileInView = async (page: Page) => {
+  const handle = await wall(page).evaluate((element) => {
+    const tiles = [...element.querySelectorAll<HTMLElement>(".masonry-tile")];
+    const inView = tiles.find((tile) => {
+      const box = tile.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= window.innerHeight;
+    });
+    return inView?.getAttribute("data-pin-id") ?? null;
+  });
+  if (!handle) throw new Error("no tile is fully in view");
+  return {
+    pinId: handle,
+    // Scoped through `wall`, like everything else here: the overlay's related
+    // wall and Next's retained DOM can both hold the same pin, and an unscoped
+    // locator would be a strict-mode failure rather than a click.
+    link: wall(page).locator(`[data-pin-id="${handle}"] .tile-link`),
+  };
+};
+
+/**
+ * Open the photo overlay from a tile the reader can see, and wait for it.
+ *
+ * Six copies of `click()` + "the dialog is visible" across three specs, and
+ * `gotoWall` was extracted for exactly this reason. It also routes every spec
+ * through `tileInView`, which is what keeps `locator.click()`'s CDP
+ * scroll-into-view from moving the feed under the test — the trap that cost an
+ * afternoon in this milestone and still caused a 1-in-20 focus flake in the one
+ * spec that had not adopted it.
+ */
+export const openOverlay = async (page: Page) => {
+  const { link, pinId } = await tileInView(page);
+  await link.click();
+  await page.getByRole("dialog").waitFor();
+  return { pinId, link };
+};
+
+/** Close the overlay with Escape, and wait for it to be gone. */
+export const closeOverlay = async (page: Page) => {
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+};
 
 /**
  * Mounted pins that fall outside an expected group.

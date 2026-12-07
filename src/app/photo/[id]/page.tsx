@@ -1,10 +1,10 @@
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
-import { PhotoDetail } from "@/components/photo-detail";
+import { MissingPhoto } from "@/components/missing-photo";
+import { DETAIL_GRID, PhotoDetail } from "@/components/photo-detail";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getPin } from "@/lib/server/feed-service";
+import { getPhotoView } from "@/lib/server/photo-view";
 
 /**
  * One image's page, loaded cold — by following a tile, or by opening a shared
@@ -15,10 +15,11 @@ import { getPin } from "@/lib/server/feed-service";
  * broken links, and `next/link` would have prefetched a 404 for every tile in
  * view.
  *
- * M8 adds the intercepted `@modal/(.)photo/[id]` route beside this one, so a
- * click inside the feed draws `PhotoDetail` over the still-mounted wall instead
- * of navigating, and adds the related images below it. This page stays as the
- * cold-load answer.
+ * The intercepted `@modal/(.)photo/[id]` route sits beside this one, so a click
+ * inside the feed draws the same `PhotoDetail` over the still-mounted wall
+ * instead of navigating. This page is the cold-load answer — a shared link, a
+ * new tab, or a reader with no JavaScript — and `deep-link.spec.ts` checks the
+ * two really do show the same thing.
  *
  * The part that reads `params` sits inside `Suspense`, which `cacheComponents`
  * requires: the chrome is cacheable, the pin is not.
@@ -37,17 +38,32 @@ const PhotoForParams = async ({
   params,
 }: Pick<PageProps<"/photo/[id]">, "params">) => {
   const { id } = await params;
-  const pin = await getPin(decodeURIComponent(id));
+  const pinId = decodeURIComponent(id);
+  const photo = await getPhotoView(pinId);
   // A shared link outlives the library it was shared from, so an unknown id is
-  // an ordinary outcome rather than an error.
-  if (!pin) notFound();
-  return <PhotoDetail pin={pin} />;
+  // an ordinary outcome rather than an error — and it is *rendered*, not thrown.
+  // `notFound()` is unavailable to the overlay route (`missing-photo.tsx` has
+  // the measurement), and a mechanism only half the callers can use is how the
+  // overlay came to hand-copy this page's copy in the first place.
+  if (!photo) return <MissingPhoto withFeedLink />;
+
+  return <PhotoDetail pin={photo.pin} related={photo.related} />;
 };
 
+/**
+ * The two-column layout with the image's space reserved.
+ *
+ * Matches `PhotoDetail`'s own grid, so nothing moves when the pin arrives — the
+ * first version of this still described the single-column `max-w-3xl` layout
+ * from M2 and shifted the whole page sideways on resolve.
+ */
 const PhotoDetailFallback = () => (
-  <div className="mx-auto max-w-3xl py-6">
-    <Skeleton className="aspect-[3/2] w-full rounded-xl" />
-    <Skeleton className="mt-6 h-6 w-64" />
-    <Skeleton className="mt-3 h-4 w-40" />
+  <div className={DETAIL_GRID}>
+    <Skeleton className="aspect-[3/2] w-full rounded-lg" />
+    <div>
+      <Skeleton className="h-6 w-3/4" />
+      <Skeleton className="mt-6 h-4 w-1/2" />
+      <Skeleton className="mt-3 h-4 w-2/3" />
+    </div>
   </div>
 );

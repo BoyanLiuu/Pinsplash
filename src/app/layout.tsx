@@ -35,14 +35,25 @@ export const metadata: Metadata = {
  * `tests/e2e/preload-no-double.spec.ts` asserts the property this depends on —
  * that both origins are preloaded, from the head, before any `<img>`.
  */
-export default function RootLayout({ children }: LayoutProps<"/">) {
+/**
+ * `modal` is the parallel slot the intercepted photo route renders into.
+ *
+ * It sits beside `children` rather than inside it, which is what keeps the feed
+ * mounted while the overlay is open: the two slots are siblings, so drawing one
+ * does not unmount the other. On every route that is not an intercepted photo it
+ * renders `@modal/default.tsx`, which is nothing.
+ */
+export default function RootLayout({ children, modal }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        <QueryProvider>{children}</QueryProvider>
+        <QueryProvider>
+          {children}
+          {modal}
+        </QueryProvider>
       </body>
     </html>
   );
