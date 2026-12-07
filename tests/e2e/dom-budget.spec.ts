@@ -34,9 +34,14 @@ import {
  * So the median is "about 40" as specified and the worst case is 47 — the window
  * is inherently a little wider than the visible band, because the clamp lookback
  * can start it a row early and the forward scan includes every tile *beginning*
- * before the limit, which at five columns is up to five extra. 50 is the ceiling
- * here: above every measurement, and still less than half what losing the window
- * entirely would produce.
+ * before the limit, which at five columns is up to five extra.
+ *
+ * `find-window.ts` then rounds the window outwards to a block of 4 so the wall
+ * stops re-rendering on 73% of frames, which took the 1440 worst case to **52**.
+ * The ceiling here is **56**: above every measurement with headroom, and still
+ * less than half what losing the window entirely would produce. An earlier
+ * revision of this comment said 50 while the constant said 56 — the number and
+ * its justification are now the same number.
  *
  * Worth carrying to M13: the phone sits at 23 against §6.2's "10-20", so if the
  * overscan is tuned, that is the case to tune for.

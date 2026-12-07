@@ -55,7 +55,11 @@ export const VIEWPORT_HEIGHT = 900;
 export const openWall = async (
   browser: Browser,
   baseURL: string,
-  { width, javaScriptEnabled }: { width: number; javaScriptEnabled: boolean },
+  {
+    width,
+    javaScriptEnabled,
+    path = "/",
+  }: { width: number; javaScriptEnabled: boolean; path?: string },
 ) => {
   const context = await browser.newContext({
     javaScriptEnabled,
@@ -66,8 +70,8 @@ export const openWall = async (
     userAgent: CHROME_USER_AGENT,
   });
   const page = await context.newPage();
-  await page.goto(`${baseURL}/`);
-  await page.locator(".masonry-tile").first().waitFor();
+  await page.goto(`${baseURL}${path}`);
+  if (javaScriptEnabled) await waitForWall(page);
   return { context, page };
 };
 
@@ -194,7 +198,7 @@ export const gotoWall = async (
 ) => {
   await page.setViewportSize({ width, height });
   await page.goto(path);
-  await page.locator(".masonry-tile").first().waitFor();
+  await waitForWall(page);
 };
 
 /**
@@ -209,6 +213,18 @@ export const gotoWall = async (
  * The end marker also has two sentences — the library's and a search's — which
  * is why `appendUntil` could not match on either one alone.
  */
+/**
+ * Wait for the visible wall to have a tile.
+ *
+ * Scoped through `wall`, so it cannot be satisfied by the DOM Next retains
+ * behind a client-side navigation — the previous feed's tiles are still in the
+ * document and still match `.masonry-tile`, so an unscoped wait returns
+ * immediately after a tab click and the assertions that follow race the new
+ * wall.
+ */
+export const waitForWall = (page: Page) =>
+  wall(page).locator(".masonry-tile").first().waitFor();
+
 export const feedEnd = (page: Page) => page.locator("[data-feed-end]");
 export const feedLoading = (page: Page) => page.locator("[data-feed-loading]");
 export const feedError = (page: Page) => page.locator("[data-feed-error]");
@@ -234,8 +250,31 @@ export const scrollToBottom = (page: Page) =>
  * wants `feedSetSize` or `wallHeight` instead — several specs asserted
  * `count === FIRST_PAGE_SIZE` and had to be corrected when windowing landed.
  */
+/**
+ * The wall the reader is looking at, and **not the one Next kept behind it**.
+ *
+ * Measured, after a tab-switch spec read 44 mounted tiles in a 26-pin feed and
+ * 17 of them belonged to other topics: Next retains the outgoing page's DOM
+ * across a client-side navigation — zero-sized and out of the accessibility
+ * tree, so Back can restore it instantly — which means a *document-wide*
+ * `.masonry-tile` or `[data-pin-id]` query counts the previous feed's tiles as
+ * well as this one's. That read as a stale-generation bug for a while; it is an
+ * artifact of the instrument.
+ *
+ * So every "what is mounted" helper below is scoped through here. `:visible`
+ * is the discriminator because the retained wall has no box at all.
+ *
+ * **No blanket guard test over the specs**, which was considered: a rule that
+ * forbade a bare `.masonry-tile` locator in a spec would flag 14 call sites of
+ * which 12 are safe, because they follow a full `goto` and there is no retained
+ * page to confuse them. A guard that is wrong 12 times out of 14 gets silenced,
+ * so the hazard is handled where it bites — anything run after a *client-side*
+ * navigation goes through `waitForWall` or a helper below.
+ */
+export const wall = (page: Page) => page.locator("[role=list]:visible");
+
 export const mountedCount = (page: Page) =>
-  page.locator(".masonry-tile").count();
+  wall(page).locator(".masonry-tile").count();
 
 /**
  * The wall's full height in pixels.
@@ -403,7 +442,7 @@ export const focusedPin = (page: Page) =>
 
 /** Every mounted tile's `aria-posinset`, in DOM order. */
 export const mountedPositions = (page: Page) =>
-  page
+  wall(page)
     .locator(".masonry-tile")
     .evaluateAll((tiles) =>
       tiles.map((tile) => Number(tile.getAttribute("aria-posinset"))),
@@ -411,7 +450,7 @@ export const mountedPositions = (page: Page) =>
 
 /** Is a given feed position mounted right now? */
 export const isMounted = async (page: Page, position: number) =>
-  (await page.locator(`[aria-posinset="${position}"]`).count()) > 0;
+  (await wall(page).locator(`[aria-posinset="${position}"]`).count()) > 0;
 
 /**
  * Scroll to a fraction of the wall's height and **wait for the window to move**.
@@ -463,4 +502,73 @@ export const scrollToFraction = async (page: Page, fraction: number) => {
       message: "the window never changed after a scroll that moved the page",
     })
     .toBe(true);
+};
+
+/** Every mounted tile's pin id, in DOM order. */
+export const mountedPinIds = (page: Page) =>
+  wall(page)
+    .locator("[data-pin-id]")
+    .evaluateAll((tiles) =>
+      tiles.map((tile) => tile.getAttribute("data-pin-id")!),
+    );
+
+/**
+ * Mounted pins that fall outside an expected group.
+ *
+ * Written three times across the race specs — build a `Map` from the fixture,
+ * then `ids.filter(id => map.get(id) !== expected)`. `mountedPinIds` was just
+ * scoped to the visible wall because a document-wide query counted Next's
+ * retained DOM, and the next correction of that kind should have one place to
+ * land rather than three hand-rolled copies.
+ */
+export const pinsOutside = async <T>(
+  page: Page,
+  group: Map<string, T>,
+  expected: T,
+): Promise<string[]> => {
+  const ids = await mountedPinIds(page);
+  return ids.filter((id) => group.get(id) !== expected);
+};
+
+/**
+ * Hold responses matching a predicate until the returned function releases them.
+ *
+ * For the two race specs. A delay in milliseconds would be a bet on the test
+ * machine — too short and nothing is in flight when the second feed starts, too
+ * long and the suite waits for it — so the response is held open until the test
+ * says so. That also makes the race *certain* rather than likely, which is the
+ * difference between a test that catches a stale generation landing and one that
+ * usually does not.
+ */
+export const holdFeedResponses = async (
+  page: Page,
+  matches: (url: URL) => boolean,
+  /**
+   * Which requests to intercept. Defaults to the feed API; the search field's
+   * race needs the *document* navigation instead, which is the only reason this
+   * is a parameter rather than a constant.
+   */
+  pattern = "**/api/feed**",
+) => {
+  const held: (() => void)[] = [];
+
+  await page.route(pattern, async (route) => {
+    if (!matches(new URL(route.request().url()))) {
+      await route.fallback();
+      return;
+    }
+    await new Promise<void>((resolve) => held.push(resolve));
+    await route.fallback();
+  });
+
+  return {
+    /** How many matching responses are being held right now. */
+    get count() {
+      return held.length;
+    },
+    /** Let every held response through. */
+    release: () => {
+      for (const resume of held.splice(0)) resume();
+    },
+  };
 };

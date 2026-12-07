@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { FeedEnd, FeedError, FeedLoading } from "@/components/feed-status";
+import { feedKey } from "@/lib/feed/fetch-page";
 import { Masonry } from "@/components/masonry";
 import {
   connectionHint,
@@ -55,24 +56,42 @@ import type { FeedPage } from "@/lib/server/feed-service";
  * unconditionally and the continuation is a **sibling** that mounts beside it
  * and reports pins back up.
  *
- * **It does unmount for a different feed**, through the `key` its callers give
- * it. That is deliberate: a new search is a new feed, its pins are new, and
+ * **It does unmount for a different feed**, through a `key` derived from the
+ * query. That is deliberate: a new search is a new feed, its pins are new, and
  * remounting is both the simplest reset and the only one that cannot leave the
  * previous query's tiles on screen. An earlier version compared the identity of
  * the `firstPage` prop instead — an object deserialised afresh across the RSC
  * boundary, so any unrelated re-render of the server component would have
  * snapped the wall back to page one for a frame.
+ *
+ * **The key is applied here, not by the caller.** All three pages that mount a
+ * feed were writing `key={feedKey(query).join("|")}` from memory. An invariant
+ * every caller has to restate is one the component should own, so `FeedWall` is
+ * a thin wrapper that keys the real wall at its own render position; React
+ * remounts on a new feed exactly as before, and no caller can forget.
+ *
+ * **What the key is *not*: the thing that prevents a stale feed.** Measured by
+ * mutation — remove it entirely and the whole suite still passes, including both
+ * race specs. The actual protection is the store's query key (`store.ts`), which
+ * changes with the feed and gives a previous generation's response nowhere to be
+ * written; without the React key the wall also corrects itself within a frame,
+ * because the continuation reports the new feed's pins up through an effect. So
+ * this is a reset that closes a one-frame window, not a load-bearing guard, and
+ * it is kept because it costs nothing — the earlier version of this comment
+ * implied the race depended on it, which measurement does not support.
  */
-export const FeedWall = ({
-  query,
-  firstPage,
-  label,
-}: {
+export const FeedWall = (props: FeedWallProps) => (
+  <FeedWallInner key={feedKey(props.query).join("|")} {...props} />
+);
+
+type FeedWallProps = {
   query: FeedQuery;
   firstPage: FeedPage;
   /** The list's accessible name — an unnamed list announces as just "list". */
   label: string;
-}) => {
+};
+
+const FeedWallInner = ({ query, firstPage, label }: FeedWallProps) => {
   // The server's page, advanced by the continuation. A plain array with a plain
   // setter: a `useState` setter is stable by React's contract and bails out on an
   // identical value, so neither the render loop an unstable callback caused nor
@@ -164,9 +183,6 @@ const useHasScrolled = (): boolean => {
   return scrolled;
 };
 
-/** The sentinel's id, so the observer can find it without threading a ref. */
-const SENTINEL_ID = "feed-sentinel";
-
 /**
  * Everything that continues the feed: the store, the sentinel, and the three
  * states below the wall.
@@ -206,6 +222,19 @@ const FeedContinuation = ({
   const onSentinel = useEffectEvent(() => feed.loadMore());
 
   /**
+   * The sentinel, by ref rather than by `document.getElementById`.
+   *
+   * **Ids stopped being unique at M7.** Next retains the outgoing page's DOM
+   * across a client-side navigation so Back can restore it instantly, and the
+   * topic tabs made such navigations reachable: measured, three tab clicks leave
+   * three elements carrying this one's id. `getElementById` returns the first in
+   * document order, which happens to be the live page — so the feed continued
+   * working by luck, and would have stopped the day that order changed, with
+   * the symptom "the feed never loads page 2 after switching tabs".
+   */
+  const sentinel = useRef<HTMLDivElement>(null);
+
+  /**
    * How far ahead to look, in viewports.
    *
    * **Zero until the reader has scrolled, rather than no observer at all.** The
@@ -227,7 +256,7 @@ const FeedContinuation = ({
   const viewports = scrolled ? prefetchViewports(connectionHint()) : 0;
 
   useEffect(() => {
-    const target = document.getElementById(SENTINEL_ID);
+    const target = sentinel.current;
     if (!target || !feed.hasMore) return;
 
     // A root margin on the **bottom** edge, so the sentinel counts as visible
@@ -268,7 +297,7 @@ const FeedContinuation = ({
         larger. Putting it inside the wall would mean `Masonry` knowing about
         fetching, which is the split this file exists to avoid.
       */}
-      <div id={SENTINEL_ID} aria-hidden className="h-px" />
+      <div ref={sentinel} aria-hidden className="h-px" />
 
       {/*
         **`loading` before `error`.** TanStack keeps `error` set until a fetch

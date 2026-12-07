@@ -40,3 +40,20 @@ export const DEFAULT_PAGE_SIZE = 32;
  * number.
  */
 export const FIRST_PAGE_SIZE = 40;
+
+/**
+ * The longest search query any part of the app will carry, in characters.
+ *
+ * **One number, because three places enforce it.** `schema.ts` rejects anything
+ * longer at `/api/feed`, `recent.ts` refuses to store it, and `search-url.ts`
+ * truncates the page's own URL to it. They were 200 three times over, and a
+ * review found what happens when the page does *not*: a 239-character query
+ * rendered a heading, a count and forty tiles, and then every continuation
+ * 400ed with "q: Too big" — a permanent error row under perfectly good results.
+ *
+ * Truncating rather than rejecting, because the page's URL is editable by hand
+ * and arrives mangled from chat apps: 200 characters of someone's query is a
+ * search, and an error screen is not. The same reasoning as dropping an
+ * unknown filter instead of 400ing on it.
+ */
+export const MAX_QUERY_LENGTH = 200;

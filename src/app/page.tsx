@@ -2,7 +2,7 @@ import { cacheLife } from "next/cache";
 
 import { AppShell } from "@/components/app-shell";
 import { FeedWall } from "@/components/feed-wall";
-import { feedKey } from "@/lib/feed/fetch-page";
+import { TopicTabs } from "@/components/topic-tabs";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
 import { getFeedPage } from "@/lib/server/feed-service";
 
@@ -38,12 +38,14 @@ export default async function HomePage() {
 
   return (
     <AppShell current="/">
+      {/* Editorial is the current tab here, which is what `null` means — the
+          home feed is not one of the nine topics. */}
+      <TopicTabs current={null} />
       <h1 className="sr-only">Pinsplash</h1>
       {/* The page and its cursor are handed down, not re-fetched: the HTML
           already holds 40 pins and their four layouts, and the store continues
           from this cursor at page 2 (`infinite-scroll.spec.ts`). */}
       <FeedWall
-        key={feedKey(query).join("|")}
         query={query}
         firstPage={firstPage}
         label="Photographs and artworks"

@@ -2,7 +2,7 @@ import { Home, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Input } from "@/components/ui/input";
+import { PlainSearchForm } from "@/components/search-field";
 
 /**
  * The page chrome from `impeccable/ux-1-feed.png`: an icon rail on the left, a
@@ -27,6 +27,16 @@ type NavHref = (typeof NAV)[number]["href"];
 type AppShellProps = {
   /** Marks the current nav destination, for `aria-current`. */
   current?: NavHref;
+  /**
+   * The search field, when the page has a better one than the default.
+   *
+   * `/search` passes M7's client input, which prefills from the URL, refines
+   * live and remembers what was searched. Every other page gets the plain GET
+   * form below — which is the point of the slot: the shell stays a Server
+   * Component rendered inside a cached page, and the one route that is already
+   * request-bound is the only one that ships the client component.
+   */
+  search?: ReactNode;
   children: ReactNode;
 };
 
@@ -56,7 +66,7 @@ const NavLinks = ({
     </Link>
   ));
 
-export const AppShell = ({ current, children }: AppShellProps) => (
+export const AppShell = ({ current, search, children }: AppShellProps) => (
   <div className="grid min-h-screen grid-cols-1 sm:grid-cols-[80px_minmax(0,1fr)]">
     {/* The prototype's bypass link. First in the DOM, visible only on focus, and
         it targets `main`, which is given `tabindex="-1"` so the browser moves
@@ -92,39 +102,12 @@ export const AppShell = ({ current, children }: AppShellProps) => (
 
     <div className="flex min-w-0 flex-col pb-24 sm:pb-0">
       <header className="sticky top-0 z-25 flex h-[60px] items-center gap-4 bg-background px-[var(--pad)] sm:h-[72px]">
-        {/* A plain GET form. It navigates to `/search?q=…` with no JavaScript, so
-            the entry point works before any script loads. M7 adds the debounced
-            client input and the recent-search suggestions on top of it. */}
-        <form
-          action="/search"
-          role="search"
-          className="relative max-w-xl flex-1"
-        >
-          <Search
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          {/* Not prefilled from the current query, on purpose: the shell is
-              rendered by cached pages, and reading `searchParams` here would put
-              every page's whole chrome behind a request-time boundary. The
-              search page shows the query it is answering in its own header, and
-              M7's client input takes over prefilling from the URL. */}
-          <Input
-            type="search"
-            name="q"
-            aria-label="Search photos"
-            placeholder="Search photos: fog, kyoto, turquoise lake"
-            enterKeyHint="search"
-            autoComplete="off"
-            spellCheck={false}
-            className="h-10 pl-9"
-          />
-        </form>
+        {search ?? <PlainSearchForm />}
       </header>
 
-      {/* The topic tabs (M7) go inside `main`, not between it and the top bar:
-          they are content a reader navigates with, they share the page's
-          horizontal padding, and the skip link should land above them. */}
+      {/* The topic tabs go inside `main`, not between it and the top bar: they
+          are content a reader navigates with, they share the page's horizontal
+          padding, and the skip link lands above them. */}
       <main
         id="view"
         tabIndex={-1}

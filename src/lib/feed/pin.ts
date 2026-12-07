@@ -9,6 +9,30 @@ export const ORIENTATIONS = ["landscape", "portrait", "squarish"] as const;
 
 export type Orientation = (typeof ORIENTATIONS)[number];
 
+const ORIENTATION_SET = new Set<string>(ORIENTATIONS);
+
+/**
+ * The human name for each orientation — "Square", not "squarish".
+ *
+ * Here rather than in the filter bar because the empty state names the same
+ * filters in its own sentence, and two copies of this map is how the bar ends up
+ * saying "Square" while the sentence says "squarish".
+ */
+export const ORIENTATION_LABEL: Record<Orientation, string> = {
+  landscape: "Landscape",
+  portrait: "Portrait",
+  squarish: "Square",
+};
+
+/**
+ * A guard, alongside `isTopic` and `isColorBucket`, so the three values a search
+ * URL carries are narrowed the same way. `schema.ts` uses `z.enum(ORIENTATIONS)`
+ * for the API boundary; this is for the page's own URL, which must not pull Zod
+ * into the browser (M5).
+ */
+export const isOrientation = (value: unknown): value is Orientation =>
+  typeof value === "string" && ORIENTATION_SET.has(value);
+
 /** One width of one pin's image, at a URL the browser can choose from. */
 export type ImageVariant = { width: number; height: number; url: string };
 

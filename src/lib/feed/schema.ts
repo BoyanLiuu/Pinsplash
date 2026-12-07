@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "./page-limits";
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  MAX_QUERY_LENGTH,
+} from "./page-limits";
 
 import { ORIENTATIONS } from "./pin";
 import { TOPIC_SLUGS } from "./topics";
@@ -28,6 +32,7 @@ export {
   DEFAULT_PAGE_SIZE,
   FIRST_PAGE_SIZE,
   MAX_PAGE_SIZE,
+  MAX_QUERY_LENGTH,
 } from "./page-limits";
 
 // No `as [string, ...string[]]` on any of these. That cast compiles, and it
@@ -48,7 +53,7 @@ const feedQuerySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("topic"), topic: topicSchema }),
   z.object({
     kind: z.literal("search"),
-    q: z.string().trim().min(1).max(200),
+    q: z.string().trim().min(1).max(MAX_QUERY_LENGTH),
     orientation: orientationSchema.optional(),
     color: colorSchema.optional(),
   }),

@@ -53,6 +53,25 @@ const BUCKET_IDS = new Set<string>(COLOR_BUCKET_IDS);
 export const isColorBucket = (value: unknown): value is ColorBucket =>
   typeof value === "string" && BUCKET_IDS.has(value);
 
+const BY_ID = new Map(COLOR_BUCKETS.map((bucket) => [bucket.id, bucket]));
+
+/** One bucket's row, for its swatch. */
+export const colorBucket = (id: ColorBucket | null) =>
+  id === null ? undefined : BY_ID.get(id);
+
+/**
+ * The human name for a bucket, and for "no bucket".
+ *
+ * **One owner, because three places render it:** the swatch's `title` and
+ * `aria-label`, the bar's current-colour text, and the empty search's sentence.
+ * `ORIENTATION_LABEL` was hoisted into `pin.ts` during M7 for exactly this
+ * reason — "two copies of this map is how the bar ends up saying 'Square' while
+ * the sentence says 'squarish'" — and the colour half was left unshared, which
+ * is the half the empty sentence actually names.
+ */
+export const colorLabel = (id: ColorBucket | null): string =>
+  colorBucket(id)?.label ?? "Any colour";
+
 /** `#rrggbb` → `{ h: 0…360, s: 0…1, l: 0…1 }`. */
 const hexToHsl = (hex: string) => {
   const value = hex.replace("#", "");
