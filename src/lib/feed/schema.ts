@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "./page-limits";
+
 import { ORIENTATIONS } from "./pin";
 import { TOPIC_SLUGS } from "./topics";
 import { COLOR_BUCKET_IDS } from "@/lib/search/colors";
@@ -18,22 +20,15 @@ export const FEED_KINDS = ["home", "topic", "search", "related"] as const;
 
 export type FeedKind = (typeof FEED_KINDS)[number];
 
-/** The largest page the server will ever return, whatever `size` asks for. */
-export const MAX_PAGE_SIZE = 50;
-
-/** What a request with no `size` gets. Two to three screens at 3 or 4 columns. */
-export const DEFAULT_PAGE_SIZE = 32;
-
-/**
- * The first page a server-rendered feed asks for, bigger than a later one.
- *
- * It has to fill the viewport at five columns and leave enough below the fold
- * that M5's sentinel is not already visible on load, which is what would make
- * the feed fetch page 2 before the reader has scrolled at all (§6.4). Shared by
- * the home feed, the search results and the e2e specs that count tiles, so a
- * change here cannot leave one of the three expecting the old number.
- */
-export const FIRST_PAGE_SIZE = 40;
+// The page sizes live in `page-limits.ts`, which imports nothing. They were
+// here, and a single `const` imported from this module dragged the whole Zod
+// library into the client bundle — 32 KB gzipped, 71% of it never executed.
+// Re-exported so existing importers keep working and there is one name for each.
+export {
+  DEFAULT_PAGE_SIZE,
+  FIRST_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+} from "./page-limits";
 
 // No `as [string, ...string[]]` on any of these. That cast compiles, and it
 // widens the inferred type to `string` — so `FeedQuery["topic"]` becomes a

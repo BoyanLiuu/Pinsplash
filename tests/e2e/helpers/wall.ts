@@ -187,8 +187,150 @@ export const expectDecoded = (image: Locator, message: string) =>
  * *before* navigation cannot use it — and those specs were each writing the
  * three lines themselves, three of them with no wait for the wall at all.
  */
-export const gotoWall = async (page: Page, width: number) => {
-  await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
-  await page.goto("/");
+export const gotoWall = async (
+  page: Page,
+  width: number,
+  { path = "/", height = VIEWPORT_HEIGHT } = {},
+) => {
+  await page.setViewportSize({ width, height });
+  await page.goto(path);
   await page.locator(".masonry-tile").first().waitFor();
+};
+
+/**
+ * The three rows below the wall, by data attribute rather than by prose.
+ *
+ * Matching the sentence — `/everything in the library/i` — put the end-of-feed
+ * copy in four files, and one of them failed *silently and slowly*:
+ * `appendUntil` polls for it, so a reworded sentence would never match and every
+ * round would burn the full timeout before giving up, turning an end-of-feed
+ * assertion into a slow pass. `data-feed-end` cannot be reworded by accident.
+ *
+ * The end marker also has two sentences — the library's and a search's — which
+ * is why `appendUntil` could not match on either one alone.
+ */
+export const feedEnd = (page: Page) => page.locator("[data-feed-end]");
+export const feedLoading = (page: Page) => page.locator("[data-feed-loading]");
+export const feedError = (page: Page) => page.locator("[data-feed-error]");
+
+/** Every `/api/feed` URL the page asks for, in order, from before navigation. */
+export const watchFeedRequests = (page: Page): string[] => {
+  const urls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/feed")) urls.push(request.url());
+  });
+  return urls;
+};
+
+/** Scroll to the bottom of the document. */
+export const scrollToBottom = (page: Page) =>
+  page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+
+/**
+ * Scroll until the feed holds at least `minTiles`, or it genuinely ends.
+ *
+ * One scroll to the bottom appends one page: the sentinel has to be crossed
+ * *again* after that page lands, and the content that moves it is the content
+ * that just arrived. Each round therefore waits for the count to actually grow
+ * rather than for a fixed delay — a 250 ms wait stopped at 56 tiles and reported
+ * it as the end of the feed.
+ *
+ * Returns the count it reached, so a caller can assert on it instead of assuming.
+ */
+export const appendUntil = async (
+  page: Page,
+  minTiles: number,
+): Promise<number> => {
+  const tiles = page.locator(".masonry-tile");
+  const ended = feedEnd(page);
+
+  let count = await tiles.count();
+  while (count < minTiles) {
+    if (await ended.isVisible()) break;
+    await scrollToBottom(page);
+    try {
+      await expect
+        .poll(() => tiles.count(), { timeout: 5000 })
+        .toBeGreaterThan(count);
+    } catch {
+      // No growth in five seconds and no end-of-feed marker: something is
+      // wrong, and the caller's assertion on the returned count is where it
+      // should surface.
+      break;
+    }
+    count = await tiles.count();
+  }
+  return count;
+};
+
+/**
+ * Wait two animation frames.
+ *
+ * For asserting that something has *not* happened after hydration, where
+ * `waitForLoadState("networkidle")` costs its own 500 ms idle window and
+ * observes nothing a frame would not — measured at 480-502 ms per call against
+ * a production build whose images were already done.
+ */
+export const settle = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+
+/**
+ * Latch whether the loading row ever reaches the reader's **viewport**.
+ *
+ * Install before navigating. Three corrections are baked into this, each found
+ * by the previous version being wrong:
+ *
+ * 1. **Latched, not sampled.** Polling `isVisible()` on a 250 ms clock misses a
+ *    row that flashes for one frame — which is exactly the case worth catching —
+ *    and costs the interval times the step count.
+ * 2. **The added nodes, not the live DOM.** Observer callbacks are batched, so a
+ *    row added and removed inside one batch is already gone when the callback
+ *    runs. The records still hold it.
+ * 3. **In the viewport, not merely in the DOM.** Playwright's `isVisible()` means
+ *    "present and not hidden", and the row lives at the *end of the wall* — 1.5
+ *    viewports below the fold when a healthy connection is fetching ahead. It
+ *    enters the DOM on every single append, fast or slow. What §6.5 actually
+ *    claims is that the **reader** never meets it, so an `IntersectionObserver`
+ *    is the right instrument and a `MutationObserver` alone measures the wrong
+ *    thing.
+ */
+export const latchLoadingRow = async (page: Page) => {
+  await page.addInitScript(() => {
+    const target = window as unknown as { __sawLoading?: boolean };
+    target.__sawLoading = false;
+
+    const SELECTOR = "[data-feed-loading]";
+    const seen = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) target.__sawLoading = true;
+      }
+    });
+
+    const watch = (node: Node) => {
+      if (!(node instanceof Element)) return;
+      const row = node.matches(SELECTOR) ? node : node.querySelector(SELECTOR);
+      if (row) seen.observe(row);
+    };
+
+    // `document`, not `document.documentElement`: an init script runs before the
+    // document has an element, and `observe` throws "parameter 1 is not of type
+    // 'Node'" — which surfaces only as a page error, so the latch silently never
+    // fires and the test reads as a pass.
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) watch(node);
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+
+  return () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __sawLoading?: boolean }).__sawLoading === true,
+    );
 };

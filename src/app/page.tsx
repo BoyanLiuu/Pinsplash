@@ -1,7 +1,8 @@
 import { cacheLife } from "next/cache";
 
 import { AppShell } from "@/components/app-shell";
-import { Masonry } from "@/components/masonry";
+import { FeedWall } from "@/components/feed-wall";
+import { feedKey } from "@/lib/feed/fetch-page";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
 import { getFeedPage } from "@/lib/server/feed-service";
 
@@ -32,12 +33,20 @@ export default async function HomePage() {
   "use cache";
   cacheLife("hours");
 
-  const { pins } = await getFeedPage({ kind: "home" }, null, FIRST_PAGE_SIZE);
+  const query = { kind: "home" } as const;
+  const firstPage = await getFeedPage(query, null, FIRST_PAGE_SIZE);
 
   return (
     <AppShell current="/">
       <h1 className="sr-only">Pinsplash</h1>
-      <Masonry pins={pins} />
+      {/* The page and its cursor are handed down, not re-fetched: the HTML
+          already holds 40 pins and their four layouts, and the store continues
+          from this cursor at page 2 (`infinite-scroll.spec.ts`). */}
+      <FeedWall
+        key={feedKey(query).join("|")}
+        query={query}
+        firstPage={firstPage}
+      />
     </AppShell>
   );
 }

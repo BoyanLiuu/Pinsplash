@@ -10,7 +10,7 @@ import { InvalidCursorError, getFeedPage } from "@/lib/server/feed-service";
  * Query on the client drives this page by page and needs a plain cacheable URL.
  * The pages call `getFeedPage` directly for their own first page, so this route
  * only ever serves pages 2 and on — and the M5 spec
- * `no-refetch-page-one.spec.ts` is what holds that true.
+ * `infinite-scroll.spec.ts` is what holds that true.
  */
 
 /**

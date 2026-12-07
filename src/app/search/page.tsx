@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
-import { Masonry } from "@/components/masonry";
+import { FeedWall } from "@/components/feed-wall";
+import { feedKey } from "@/lib/feed/fetch-page";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
 import { getFeedPage } from "@/lib/server/feed-service";
@@ -51,11 +52,9 @@ const SearchResults = async ({
     );
   }
 
-  const { pins } = await getFeedPage(
-    { kind: "search", q: query },
-    null,
-    FIRST_PAGE_SIZE,
-  );
+  const feedQuery = { kind: "search", q: query } as const;
+  const firstPage = await getFeedPage(feedQuery, null, FIRST_PAGE_SIZE);
+  const { pins } = firstPage;
 
   if (pins.length === 0) {
     return (
@@ -72,7 +71,11 @@ const SearchResults = async ({
   return (
     <>
       <h1 className="py-6 text-2xl font-semibold">{query}</h1>
-      <Masonry pins={pins} />
+      <FeedWall
+        key={feedKey(feedQuery).join("|")}
+        query={feedQuery}
+        firstPage={firstPage}
+      />
     </>
   );
 };

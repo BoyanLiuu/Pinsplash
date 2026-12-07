@@ -27,8 +27,24 @@ import { expectDecoded, gotoWall } from "./helpers/wall";
  * - the **other half of lazy**: that a deferred image does eventually load, so
  *   "lazy" cannot quietly become "never".
  *
- * **M5 is where deferral becomes observable** — a second page puts tiles well
- * past 4000 px — and that is where the request-counting test belongs.
+ * **M5 looked for the behavioural test and found it cannot exist here.** The
+ * reasoning was that appended pages would put tiles far enough down. They do
+ * not, and the reason is structural rather than incidental: the feed only ever
+ * grows to the prefetch margin plus one page ahead of the reader, and that
+ * margin is **1.5 viewports (about 1,350 px) — smaller than Chromium's
+ * ~3,000 px lazy-load distance**. Measured at 390 px wide with pages appending
+ * freely: the deepest tile below a stationary reader sat at 3.9 viewports, and
+ * every image within it had been fetched. Scrolling faster does not help, since
+ * the reader's position lags the feed's end by at most that same margin.
+ *
+ * So in this app, with this prefetch policy, `loading="lazy"` saves no request
+ * in Chromium at any feed length. It is kept because it costs nothing, it is
+ * correct, and a browser with a shorter distance would honour it — but nothing
+ * can demonstrate it, so there is no test here pretending to.
+ *
+ * **M6 is what will actually bound image loading**: virtualisation unmounts the
+ * tiles far from the viewport, so their `<img>` elements stop existing rather
+ * than existing-but-deferred.
  */
 
 test("marks the first tiles eager and every later tile lazy", async ({
