@@ -139,8 +139,12 @@ test("a second Escape does not go back twice", async ({ page }) => {
   // is now the URL rather than a flag: the overlay stays mounted and interactive
   // while `router.back()` is in flight, so a second Escape used to fire a second
   // `back()` — two entries, which lands the reader outside the feed entirely.
-  await gotoWall(page, WIDTH, { path: "/" });
-  await page.goto("/topic/night");
+  // A prior history entry is what makes a double `back()` observable, and it
+  // does not need to be a feed: `gotoWall` waits for the wall, so loading the
+  // home page here cost 191 ms and started 40 third-party image requests that
+  // the next navigation throws away. The not-found page is a cheap entry.
+  await page.goto("/photo/unsplash%3Anope");
+  await gotoWall(page, WIDTH, { path: "/topic/night" });
 
   await openOverlay(page);
   await page.keyboard.press("Escape");

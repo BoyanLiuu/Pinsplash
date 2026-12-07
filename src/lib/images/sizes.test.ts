@@ -6,7 +6,7 @@ import {
   containerChrome,
 } from "@/lib/masonry/breakpoints";
 
-import { TILE_SIZES } from "./sizes";
+import { OVERLAY_TILE_SIZES, TILE_SIZES, detailSizes } from "./sizes";
 
 /**
  * `sizes` against the width a tile really gets.
@@ -92,5 +92,47 @@ describe("TILE_SIZES", () => {
     expect(minWidths).toEqual([...minWidths].sort((a, b) => b - a));
     // And the last entry is the unconditional default.
     expect(TILE_SIZES.split(", ").at(-1)).not.toContain("min-width");
+  });
+});
+
+describe("every sizes list this app emits", () => {
+  const lists = {
+    TILE_SIZES,
+    OVERLAY_TILE_SIZES,
+    "detailSizes(landscape)": detailSizes({ width: 3000, height: 2000 }),
+    "detailSizes(portrait)": detailSizes({ width: 2441, height: 3254 }),
+  };
+
+  it("never uses a CSS custom property", () => {
+    /**
+     * **The one syntax error in `sizes` that fails silently and expensively.**
+     * `sizes` is read by the resource-selection algorithm *before* any CSS is
+     * applied, so a `var()` makes the whole source-size entry invalid — and with
+     * no valid entry the browser falls back to `100vw` and picks the top rung.
+     *
+     * Measured when M8 did exactly this: every related thumbnail in the overlay
+     * fetched the 1,080 px file, **7.85 MiB per opening against 0.68 MiB
+     * correct** — 11× worse, and worse than the bug the change was fixing. The
+     * expression looked perfectly reasonable and the page looked perfectly fine.
+     *
+     * `min()`, `calc()`, `rem`, `vw` and `vh` are all legal here; only `var()`
+     * is not.
+     */
+    for (const [name, value] of Object.entries(lists)) {
+      expect(
+        value,
+        `${name} uses var(), which sizes cannot resolve`,
+      ).not.toContain("var(");
+    }
+  });
+
+  it("is a non-empty list of comma-separated source sizes", () => {
+    // Cheap shape check, so a template that silently produced `""` or `NaN`
+    // cannot pass the test above by containing nothing at all.
+    for (const [name, value] of Object.entries(lists)) {
+      expect(value, name).toMatch(/\S/);
+      expect(value, `${name} contains NaN`).not.toContain("NaN");
+      expect(value, `${name} contains undefined`).not.toContain("undefined");
+    }
   });
 });

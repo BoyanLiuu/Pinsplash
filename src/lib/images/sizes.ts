@@ -167,10 +167,19 @@ export const IMAGE_REQUEST_ATTRS = {
  */
 export const detailSizes = (pin: { width: number; height: number }): string => {
   const cap = `calc(${MAX_DETAIL_HEIGHT} * ${(pin.width / pin.height).toFixed(3)})`;
+  // **Minus the padding, which the first version forgot below 640 px.** The
+  // image is drawn inside `main`'s or the panel's padding, so `100vw` promised
+  // 375 px where 351 px is rendered — and at a 2× ratio that crosses a rung:
+  // 750 needs the 1,080 px file, 702 does not. Measured on a 375 px phone,
+  // 189 KB wasted for a portrait and 75 KB for a landscape, on both routes. The
+  // wider rules had slack and were right by luck; now all three say what they
+  // mean.
+  const inset = (viewportWidth: number) =>
+    2 * pagePaddingForViewport(viewportWidth);
   return [
-    `(min-width: 1024px) min(60vw, ${cap})`,
-    `(min-width: 640px) min(92vw, ${cap})`,
-    `min(100vw, ${cap})`,
+    `(min-width: 1024px) min(calc(60vw - ${inset(1024)}px), ${cap})`,
+    `(min-width: 640px) min(calc(92vw - ${inset(640)}px), ${cap})`,
+    `min(calc(100vw - ${inset(0)}px), ${cap})`,
   ].join(", ");
 };
 
