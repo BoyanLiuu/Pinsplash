@@ -22,6 +22,19 @@ import {
  */
 
 /**
+ * The two hosts a pin's image bytes can come from.
+ *
+ * Exported because this module calls itself "the ONE module that knows where a
+ * pin's image bytes live", and the browser specs have to assert which origins a
+ * page talks to. They each had their own copy; when M12 moves artworks to our
+ * own CDN — a change to one branch of one function, which is this module's whole
+ * reason for existing — those copies would have failed, inside the image path,
+ * pointing at the image path, for a change that was meant to be one branch.
+ */
+export const UNSPLASH_ORIGIN = "https://images.unsplash.com";
+export const AIC_ORIGIN = "https://www.artic.edu";
+
+/**
  * One row's ladder, from the widths a source serves and how it spells a URL.
  *
  * The two sources differ only in those two things: the widths they will answer,
@@ -72,7 +85,7 @@ const unsplashUrl = (baseUrl: string, width: number): string => {
  * the reader can act on.
  */
 const aicIiifUrl = (imageId: string, width: number): string =>
-  `https://www.artic.edu/iiif/2/${imageId}/full/${width},/0/default.jpg`;
+  `${AIC_ORIGIN}/iiif/2/${imageId}/full/${width},/0/default.jpg`;
 
 /**
  * A row's image URLs.

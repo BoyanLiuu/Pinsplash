@@ -61,6 +61,19 @@ export const PAGE_PADDING_BREAKPOINTS = [
 const BASE_PAGE_PADDING = 12;
 
 /**
+ * The left rail's width in CSS pixels, and the width from which it is shown.
+ *
+ * Rendered by `app-shell.tsx` as `sm:grid-cols-[80px_minmax(0,1fr)]`, which is
+ * Tailwind's `sm` — 640 px, the same as the first column breakpoint by
+ * coincidence rather than by design. Here because the rail is part of what the
+ * masonry container does *not* get: `sizes` has to subtract it to promise the
+ * right width, and before this was shared, `images/sizes.ts` and its test each
+ * had their own copy of both numbers.
+ */
+export const RAIL_WIDTH = 80;
+export const RAIL_MIN_WIDTH = 640;
+
+/**
  * The column count, from which of the breakpoint media queries match.
  *
  * `matches[i]` answers `COLUMN_BREAKPOINTS[i]`. The last match wins, which is
@@ -113,6 +126,18 @@ export const pagePaddingForViewport = (viewportWidth: number): number => {
 };
 
 /**
+ * The chrome around the masonry container, in CSS pixels: the rail plus the
+ * page's padding on both sides.
+ *
+ * The container's inner width is `viewportWidth - containerChrome(viewportWidth)`,
+ * which is what `sizes` has to subtract from `100vw` to promise a tile's real
+ * width, and what the browser specs subtract to predict a column's pixels.
+ */
+export const containerChrome = (viewportWidth: number): number =>
+  (viewportWidth >= RAIL_MIN_WIDTH ? RAIL_WIDTH : 0) +
+  2 * pagePaddingForViewport(viewportWidth);
+
+/**
  * One column's width in pixels, given the masonry container's inner width.
  *
  * `columns` columns and `columns - 1` gutters share the container, and a gutter
@@ -121,4 +146,17 @@ export const pagePaddingForViewport = (viewportWidth: number): number => {
  * expression as the `--w` custom property in `globals.css`.
  */
 export const columnWidth = (containerWidth: number, columns: number): number =>
-  containerWidth / (columns + (columns - 1) * GUTTER_FRACTION);
+  containerWidth / columnUnits(columns);
+
+/**
+ * How many column widths a container holds: `columns` columns and `columns - 1`
+ * gutters, each gutter being `GUTTER_FRACTION` of a column.
+ *
+ * Its own function because `images/sizes.ts` needs the same divisor but cannot
+ * call `columnWidth` — its numerator is `100vw`, a CSS expression rather than a
+ * number — so it was re-deriving the formula. `GUTTER_FRACTION`'s own doc notes
+ * that the gutter is the same "at every column count", which is exactly the
+ * assumption a second copy would be left holding if it ever stopped being true.
+ */
+export const columnUnits = (columns: number): number =>
+  columns + (columns - 1) * GUTTER_FRACTION;

@@ -1,9 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { pagePaddingForViewport } from "@/lib/masonry/breakpoints";
-
-/** The left rail's width in CSS pixels, as `app-shell.tsx` renders it. */
-const RAIL_WIDTH = 80;
+import { RAIL_WIDTH, pagePaddingForViewport } from "@/lib/masonry/breakpoints";
 
 /**
  * The shell renders cleanly at every breakpoint.

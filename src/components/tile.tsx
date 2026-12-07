@@ -1,12 +1,12 @@
-import Link from "next/link";
-
+import { TileImage } from "@/components/tile-image";
 import type { StyleWithVars } from "@/lib/css-vars";
 import type { Pin } from "@/lib/feed/pin";
 import { photoHref } from "@/lib/feed/photo-href";
+import { imageAttrs } from "@/lib/images/srcset";
 
 /**
- * One tile in the wall: a link to the image's own page, positioned and sized
- * entirely by CSS variables.
+ * One tile in the wall: positioned and sized entirely by CSS variables, holding
+ * a link to the image's own page.
  *
  * It carries its position at all four column counts (`--c2`/`--y2` … `--c5`/`--y5`)
  * and lets the stylesheet pick — so this markup is identical for every device,
@@ -15,7 +15,18 @@ import { photoHref } from "@/lib/feed/photo-href";
  * The tile's box is final before any image byte arrives — that is N1, and it is
  * why the dominant colour is the background rather than a grey skeleton. The
  * reader sees the wall's final shape and its colours immediately, and each image
- * then fades in over its own colour (M4).
+ * fades in over its own colour as it decodes (`tile-image.tsx`).
+ *
+ * The image is shown with `object-fit: contain`, so a clamped tile — a hanging
+ * scroll, a panorama — shows the whole image with its own colour in the bars
+ * rather than a crop of the middle. For every unclamped tile the image's ratio
+ * is the box's ratio, so `contain` and `cover` are the same thing.
+ *
+ * **The tile is a `<div>`, not the link.** The link lives inside it, beside the
+ * Retry button that a failed image offers, because a `<button>` nested in an
+ * `<a>` is invalid HTML *and* does not work: the click bubbles to the anchor and
+ * navigates instead of retrying. They are siblings, and the link is stretched
+ * across the box so the whole tile is still one click target.
  *
  * No `source`, no `colorBucket`: a tile is given a `Pin`, which deliberately has
  * no field saying where its image came from (ARCHITECTURE Appendix A.1 item 1).
@@ -23,33 +34,27 @@ import { photoHref } from "@/lib/feed/photo-href";
 export const Tile = ({
   pin,
   vars,
+  eager,
 }: {
   pin: Pin;
   /** This tile's position at all four column counts — see `first-paint.ts`. */
   vars: StyleWithVars;
+  /** One of the first tiles: on screen on load, and preloaded in the head. */
+  eager: boolean;
 }) => {
   const style: StyleWithVars = { ...vars, backgroundColor: pin.dominantColor };
 
   return (
-    <Link
-      href={photoHref(pin.id)}
-      // Off on purpose. `next/link` prefetches every link that enters the
-      // viewport, which here is a route payload per tile — hundreds of requests
-      // down a long wall, for pages most readers never open. It costs the
-      // warming that a hover would otherwise do; M13 measures detail navigation
-      // and can add `router.prefetch` on hover if it reads slowly.
-      prefetch={false}
-      style={style}
-      // The focus ring and the rounding live in `globals.css`, on the
-      // `.masonry-tile` rule that already positions and sizes this element.
-      // As utility classes they were 100 identical characters per tile, and
-      // App Router serialises every tile twice — 8 KB of a 62 KB page.
-      className="masonry-tile"
-    >
-      {/* The link's accessible name until M4, where the `<img>`'s `alt` becomes
-          the name and this span goes away. A link whose only content is a
-          coloured box is announced as "link" and nothing else. */}
-      <span className="sr-only">{pin.altText}</span>
-    </Link>
+    <div className="masonry-tile" style={style}>
+      <TileImage
+        href={photoHref(pin.id)}
+        // The image's `alt` is the link's accessible name. `altText` is never
+        // empty — `altTextFor` falls back to the title (N9) — so no tile is
+        // announced as just "link".
+        alt={pin.altText}
+        {...imageAttrs(pin.images)}
+        eager={eager}
+      />
+    </div>
   );
 };

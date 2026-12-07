@@ -217,7 +217,6 @@
   left: 0;
   width: var(--w);
   height: calc(var(--h) * var(--w));
-  display: block;
   overflow: hidden;
   /* Here rather than as utility classes on the element: the rule that positions
    * a tile may as well be the rule that rounds it. Repeated per tile they were
@@ -241,10 +240,36 @@
   );
 }
 
-.masonry-tile:focus-visible {
+/* The link, stretched across the tile so the whole box is one click target.
+ * It is a child of the tile rather than the tile itself because a failed image
+ * puts a `<button>` beside it, and a button inside an anchor is both invalid
+ * HTML and broken behaviour — the click bubbles to the anchor and navigates. */
+.tile-link {
+  /* `position: absolute` already blockifies it, so no `display: block` needed.
+   * `border-radius: inherit` is not decorative — it is what the tile's own
+   * rounding is measured against. */
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.tile-link:focus-visible {
   outline: none;
-  /* shadcn's own focus treatment, in its own variables: a 2 px ring in
-   * `--ring`, offset from the tile so it reads against the image. */
+}
+
+/* The focus ring is drawn on the **tile**, not on the link inside it.
+ *
+ * It was on the link, and it was invisible: an ancestor's `overflow: hidden`
+ * clips a descendant's `box-shadow` (and its `outline`), and `.masonry-tile`
+ * needs `overflow: hidden` to clip the image to its rounded corners. The link is
+ * `inset: 0`, so all 4 px of ring sat outside its border box and were cut away —
+ * every tile in the feed with no focus indicator at all, which no geometry or
+ * click test can see.
+ *
+ * `:focus-within` on the tile is also the truer description: the reader perceives
+ * the tile as focused, the tile already owns the rounding the ring follows, and
+ * it covers the Retry button of a failed tile for free. */
+.masonry-tile:has(:focus-visible) {
   box-shadow:
     0 0 0 2px var(--background),
     0 0 0 4px var(--ring);
@@ -281,4 +306,71 @@
     --col: var(--c5);
     --y: var(--y5);
   }
+}
+
+/* A tile's image (ARCHITECTURE §6.3).
+ *
+ * `object-fit: contain` so a clamped tile — a hanging scroll, a panorama — shows
+ * the whole image with the tile's own dominant colour in the bars, rather than a
+ * crop of the middle. For an unclamped tile the image's ratio is the box's
+ * ratio, so `contain` and `cover` do the same thing.
+ *
+ * The reveal is driven by `data-revealed`. The server renders it `"true"` on
+ * every image, and `tile-image.tsx` sets it to `"false"` only on an image that
+ * had not finished loading by the time it hydrated — so the fade is always
+ * *added* to something not yet visible, never removed from something the reader
+ * can already see. A reader with no JavaScript keeps `"true"` throughout and
+ * gets the browser's own behaviour: images appear as they arrive. */
+.tile-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: opacity 200ms ease-out;
+}
+
+.tile-image[data-revealed="false"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Shown at once rather than faded. The fade is 200 ms of movement in forty
+   * places at once, which is exactly what this query is for. */
+  .tile-image {
+    transition: none;
+  }
+}
+
+/* An image that failed twice. The tile keeps its box and its colour — the
+ * layout must never collapse around a missing image — and offers the one action
+ * that can help (`impeccable/ux-5-image-failed-retry.png`). Above the stretched
+ * link, so the button takes its own clicks. */
+.tile-retry {
+  /* Centred over the stretched link, which takes its own clicks. `margin: auto`
+   * inside `inset: 0` rather than making the tile a flex container: forty tiles
+   * should not become a centring context to place a button that appears on
+   * almost none of them, and the next in-flow child added to a tile would be
+   * silently centred by it. */
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  z-index: 1;
+  border-radius: calc(var(--radius) * 0.6);
+  background: color-mix(in oklab, var(--background) 85%, transparent);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.tile-retry:hover {
+  background: var(--background);
+}
+
+.tile-retry:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

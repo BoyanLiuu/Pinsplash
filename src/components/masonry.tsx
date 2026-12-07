@@ -1,5 +1,6 @@
 import { Tile } from "@/components/tile";
 import type { Pin } from "@/lib/feed/pin";
+import { EAGER_TILES, preloadFirstTiles } from "@/lib/images/preload";
 import {
   computeFirstPaint,
   masonryVars,
@@ -27,6 +28,9 @@ import {
  */
 export const Masonry = ({ pins }: { pins: readonly Pin[] }) => {
   const paint = computeFirstPaint(pins);
+  // Asked for during render, which is what lets React hoist them into the head
+  // of the same streamed response.
+  preloadFirstTiles(pins);
 
   return (
     <div className="masonry-frame">
@@ -35,7 +39,12 @@ export const Masonry = ({ pins }: { pins: readonly Pin[] }) => {
             with `pins.map`, so `placements[i]` belongs to `pins[i]` in all
             four. */}
         {pins.map((pin, index) => (
-          <Tile key={pin.id} pin={pin} vars={tileVars(paint, index)} />
+          <Tile
+            key={pin.id}
+            pin={pin}
+            vars={tileVars(paint, index)}
+            eager={index < EAGER_TILES}
+          />
         ))}
       </div>
     </div>

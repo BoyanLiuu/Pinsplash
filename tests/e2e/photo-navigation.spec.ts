@@ -30,9 +30,13 @@ test("a tile opens the image's own page", async ({ browser, baseURL }) => {
     width: WIDTH,
     javaScriptEnabled: true,
   });
-  const first = page.locator(".masonry-tile").first();
+  const first = page.locator(".masonry-tile .tile-link").first();
 
-  const name = await first.textContent();
+  // The link's accessible name comes from its image's `alt` (N9 guarantees it is
+  // never empty). Asserted through the accessibility tree rather than
+  // `textContent`, so it keeps holding wherever the name comes from — it used to
+  // be an `sr-only` span, and M4 moved it to the `<img>`.
+  await expect(first).toHaveAccessibleName(/\S/);
   await first.click();
 
   await expect(page).toHaveURL(/\/photo\/.+/);
@@ -41,10 +45,6 @@ test("a tile opens the image's own page", async ({ browser, baseURL }) => {
   await expect(
     page.getByText(/Unsplash|Art Institute of Chicago/),
   ).toBeVisible();
-  // The link had an accessible name before the click — a tile whose only content
-  // is a coloured box is announced as "link" and nothing else.
-  expect(name?.length).toBeGreaterThan(0);
-
   await context.close();
 });
 
