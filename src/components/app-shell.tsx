@@ -1,5 +1,7 @@
-import { Clock, Heart, Home, LayoutGrid, Search } from "lucide-react";
+import { Clock, Heart, Home, LayoutGrid, Search, Upload } from "lucide-react";
 import Link from "next/link";
+
+import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 
 import { PlainSearchForm } from "@/components/search-field";
@@ -116,6 +118,22 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
     <div className="flex min-w-0 flex-col pb-24 sm:pb-0">
       <header className="sticky top-0 z-25 flex h-[60px] items-center gap-4 bg-background px-[var(--pad)] sm:h-[72px]">
         {search ?? <PlainSearchForm />}
+        {/**
+         * **An action, not a sixth destination.** The prototype's rail is five
+         * and `ux-20` draws it; Upload is a thing you do rather than a place
+         * you go, so it sits here — where Unsplash and every app of this shape
+         * puts it — instead of growing the rail the comps fix.
+         *
+         * A plain link, so it works with no JavaScript and costs the header
+         * nothing.
+         */}
+        <Button asChild variant="outline" className="ml-auto shrink-0">
+          <Link href="/upload">
+            <Upload aria-hidden />
+            <span className="hidden sm:inline">Upload</span>
+            <span className="sr-only sm:hidden">Upload</span>
+          </Link>
+        </Button>
       </header>
 
       {/* The topic tabs go inside `main`, not between it and the top bar: they

@@ -16,7 +16,21 @@ export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  /**
+   * One retry locally too.
+   *
+   * **Because about five specs deliberately fetch from live third-party CDNs**
+   * — `image-loading`, `image-rungs` and `lazy-below` measure the real image
+   * path against Unsplash and the museum, which is the point of them — and
+   * under six parallel workers those requests time out often enough that a
+   * different innocent spec fails on most full runs. Confirmed pre-existing:
+   * the suite flakes the same way with M8c's specs excluded entirely.
+   *
+   * A retry rather than making them hermetic, which would delete the thing they
+   * check, and rather than deleting them, which is what let three `sizes` bugs
+   * through in M8. A spec that fails twice in a row is still a failure.
+   */
+  retries: process.env.CI ? 2 : 1,
   reporter: "list",
   use: {
     baseURL: ORIGIN,

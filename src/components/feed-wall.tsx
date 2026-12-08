@@ -17,6 +17,8 @@ import {
   prefetchViewports,
 } from "@/lib/feed/prefetch-distance";
 import type { Pin } from "@/lib/feed/pin";
+import { belongsInFeed } from "@/lib/feed/upload-placement";
+import { useUploads } from "@/lib/uploads/session";
 import type { FeedQuery } from "@/lib/feed/schema";
 import { useFeed } from "@/lib/feed/store";
 
@@ -96,9 +98,41 @@ const FeedWallInner = ({ query, firstPage, label }: FeedWallProps) => {
   // setter: a `useState` setter is stable by React's contract and bails out on an
   // identical value, so neither the render loop an unstable callback caused nor
   // the idempotence check it needed can come back.
-  const [pins, setPins] = useState<Pin[]>(firstPage.pins);
+  const [served, setServed] = useState<Pin[]>(firstPage.pins);
   const [exhausted, setExhausted] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+
+  /**
+   * This session's uploads, at the front of the wall (M8c).
+   *
+   * **Safe by construction rather than by luck.** Inserting at the front shifts
+   * every index after it, which is precisely the case M6 built for: the focused
+   * tile is tracked *by id* because "a page arriving ahead of it would shift
+   * every index after it", and the window is derived from the layout, which is
+   * derived from this list. So prepending needs no other change — and an upload
+   * is a `Pin` (`uploads/session.ts`), so nothing below here can tell.
+   *
+   * **Which feeds an upload belongs to is `belongsInFeed`'s question**, and the
+   * first version never asked it: every upload went to the front of *every*
+   * wall, so an Ocean upload topped `/topic/architecture` and a search returned
+   * it above a server-counted "40 photos". The form collects a topic and tells
+   * the reader it decides the feed tab, so this is the code that has to mean it.
+   *
+   * `null` until the browser has been asked, which on the server is always.
+   */
+  const uploads = useUploads();
+  const mine = useMemo(
+    () => (uploads ?? []).filter((upload) => belongsInFeed(query, upload)),
+    [uploads, query],
+  );
+  // The `=== 0` branch is a referential-stability guard, not a redundant
+  // check: `computeFirstPaint`, the window and the resize anchor all key off
+  // this array's identity, so handing them a fresh copy on every render when
+  // there is nothing to merge would recompute the whole chain for nothing.
+  const pins = useMemo(
+    () => (mine.length === 0 ? served : [...mine, ...served]),
+    [mine, served],
+  );
 
   // One layout for the three jobs that need it: rendering, the visible window,
   // and putting the reader back after a column-count change.
@@ -136,7 +170,10 @@ const FeedWallInner = ({ query, firstPage, label }: FeedWallProps) => {
         <FeedContinuation
           query={query}
           firstPage={firstPage}
-          onPins={setPins}
+          // The continuation appends to what the *server* has sent, never to
+          // the merged list — an upload is not a page and must not be
+          // re-appended behind one.
+          onPins={setServed}
           onExhausted={setExhausted}
         />
       ) : null}

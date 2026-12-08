@@ -217,6 +217,34 @@ export const fetchFeedPage = async (
  * called from a server component, and the build says so. It belongs beside
  * `feedParams` regardless, since that is what it is built from.
  */
+/**
+ * The query options every feed read shares.
+ *
+ * **One home for the retry policy**, beside `shouldRetryFeed` and
+ * `RETRY_BASE_DELAY_MS` which already own it. The same three lines had been
+ * written out in `store.ts`, `use-pins-by-ids.ts` and then a third time in
+ * `upload-detail.tsx` — and the comment explaining *why* 300 ms doubling lived
+ * in only one of them, so the other copies were three numbers with no argument
+ * attached.
+ *
+ * `staleTime: Infinity` because a feed page is immutable: the cursor names
+ * exactly which rows it holds, and the library only changes when someone runs
+ * an ingest — so there is no fresher answer to the same question, and a
+ * revalidation of page one is the very thing seeding it was meant to avoid.
+ *
+ * **300 ms doubling, not TanStack's 1,000 ms.** The default gives
+ * 1,000 + 2,000 = 3,000 ms before the reader is told anything — three seconds
+ * of spinner for a dropped request, which is the same "pretending" that the
+ * 400 short-circuit in `shouldRetryFeed` exists to avoid. 300 + 600 = 900 ms
+ * still absorbs a blip without making the reader wait through it. Same exponent
+ * as the tile's image retry (`tile-image.tsx`), so the two feel alike.
+ */
+export const FEED_QUERY_OPTIONS = {
+  staleTime: Infinity,
+  retry: shouldRetryFeed,
+  retryDelay: (attempt: number) => RETRY_BASE_DELAY_MS * 2 ** attempt,
+} as const;
+
 export const feedKey = (query: FeedQuery): readonly unknown[] => [
   "feed",
   query.kind,

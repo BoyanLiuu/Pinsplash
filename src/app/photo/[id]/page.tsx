@@ -2,9 +2,11 @@ import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { MissingPhoto } from "@/components/missing-photo";
+import { UploadDetail } from "@/components/upload-detail";
 import { DETAIL_GRID, PhotoDetail } from "@/components/photo-detail";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getPhotoView } from "@/lib/server/photo-view";
+import { isUploadId } from "@/lib/uploads/id";
 
 /**
  * One image's page, loaded cold — by following a tile, or by opening a shared
@@ -39,6 +41,17 @@ const PhotoForParams = async ({
 }: Pick<PageProps<"/photo/[id]">, "params">) => {
   const { id } = await params;
   const pinId = decodeURIComponent(id);
+
+  /**
+   * An upload is answered in the browser, not here (M8c).
+   *
+   * The server has no row for it — it is a variable in one tab — so asking
+   * `getPhotoView` would always miss and render "not here" for an image the
+   * reader can see in the feed behind this page. The branch is on the id
+   * prefix, which is the only thing the server has.
+   */
+  if (isUploadId(pinId)) return <UploadDetail pinId={pinId} />;
+
   const photo = await getPhotoView(pinId);
   // A shared link outlives the library it was shared from, so an unknown id is
   // an ordinary outcome rather than an error — and it is *rendered*, not thrown.

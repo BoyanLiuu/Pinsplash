@@ -127,7 +127,7 @@ const BoardDetail = ({ board }: { board: Board }) => {
     ];
   }, [board.pinIds, removed]);
 
-  const { query, resolve } = usePinsByIds(displayIds);
+  const { query, resolve, pending } = usePinsByIds(displayIds);
 
   /** The board's images, in the board's order. */
   const pins = useMemo(() => resolve(displayIds), [resolve, displayIds]);
@@ -214,7 +214,7 @@ const BoardDetail = ({ board }: { board: Board }) => {
 
           {query.isError ? (
             <FeedError onRetry={() => void query.refetch()} />
-          ) : query.data === undefined ? (
+          ) : pending ? (
             /**
              * **"Not arrived yet" is not the same as "nothing came back".**
              * The first version read `pins.length === 0` as loading, which is

@@ -1,5 +1,7 @@
 import { DetailImage } from "@/components/detail-image";
 import { LikeButton } from "@/components/like-button";
+import Link from "next/link";
+
 import { SaveToBoard } from "@/components/save-to-board";
 import { RecordView } from "@/components/record-view";
 import { RelatedWall } from "@/components/related-wall";
@@ -159,12 +161,28 @@ const Credit = ({ attribution }: { attribution: Attribution }) => (
     ) : (
       <>From </>
     )}
-    <a
-      href={attribution.url}
-      className="underline underline-offset-2"
-      rel="noreferrer"
-    >
-      {attribution.label}
-    </a>
+    {/**
+     * **Internal and external credits are different links.**
+     * For a library pin this points at Unsplash or the museum, which is a plain
+     * `<a>` with no referrer. For an upload (M8c) it points at the image's own
+     * page in this app — and a plain `<a>` there is a full document load, which
+     * for a session-held upload *destroys the thing the link leads to*: the only
+     * route to an upload's own page always rendered "that upload is gone". A
+     * `next/link` keeps it a client navigation, which is what every other
+     * internal link in the project already is.
+     */}
+    {attribution.url.startsWith("/") ? (
+      <Link href={attribution.url} className="underline underline-offset-2">
+        {attribution.label}
+      </Link>
+    ) : (
+      <a
+        href={attribution.url}
+        className="underline underline-offset-2"
+        rel="noreferrer"
+      >
+        {attribution.label}
+      </a>
+    )}
   </>
 );

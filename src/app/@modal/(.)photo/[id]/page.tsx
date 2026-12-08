@@ -3,8 +3,10 @@ import { Suspense } from "react";
 import { MissingPhoto } from "@/components/missing-photo";
 import { PhotoDetail } from "@/components/photo-detail";
 import { PhotoOverlay } from "@/components/photo-overlay";
+import { UploadDetail } from "@/components/upload-detail";
 import { displayTitleFor } from "@/lib/feed/pin";
 import { getPhotoView } from "@/lib/server/photo-view";
+import { isUploadId } from "@/lib/uploads/id";
 
 /**
  * The overlay route: a tile clicked *inside the app* draws the detail over the
@@ -50,6 +52,18 @@ const OverlayForParams = async ({
 }: Pick<PageProps<"/photo/[id]">, "params">) => {
   const { id } = await params;
   const pinId = decodeURIComponent(id);
+
+  // An upload is answered in the browser (M8c) — see the cold page for why.
+  // The title cannot be known here, so the dialog takes a generic name and
+  // `UploadDetail` renders the heading inside it.
+  if (isUploadId(pinId)) {
+    return (
+      <PhotoOverlay pinId={pinId} title="Your upload">
+        <UploadDetail pinId={pinId} />
+      </PhotoOverlay>
+    );
+  }
+
   const photo = await getPhotoView(pinId);
 
   // Rendered, never thrown — see `missing-photo.tsx`. The reader keeps the feed

@@ -4,14 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 
 import {
-  RETRY_BASE_DELAY_MS,
+  FEED_QUERY_OPTIONS,
   feedKey,
   feedPageUrl,
   fetchFeedPage,
-  shouldRetryFeed,
 } from "@/lib/feed/fetch-page";
 import { MAX_PAGE_SIZE } from "@/lib/feed/page-limits";
 import type { Pin } from "@/lib/feed/pin";
+import { isUploadId } from "@/lib/uploads/id";
+import { useUploads } from "@/lib/uploads/session";
 
 /**
  * The pins a device-local list names, fetched by id and read back in any order.
@@ -43,9 +44,28 @@ import type { Pin } from "@/lib/feed/pin";
  *   a missing id. It was the same seven lines in two files.
  */
 export const usePinsByIds = (ids: readonly string[] | null) => {
-  /** The request's own list: deduplicated and sorted, so it is a set. */
+  /**
+   * This session's uploads, which the server cannot resolve (M8c).
+   *
+   * **Because an id list can hold one.** An upload is a `Pin`, so it can be
+   * liked, put on a board and recorded as viewed — and then every one of those
+   * pages asked `/api/feed?kind=ids` for it and got nothing back. A review
+   * found the result: a filled heart in the feed and "Nothing liked yet" on
+   * `/likes`; a board saying "1 photo" with an empty wall.
+   *
+   * Resolved here rather than in each of those four screens, because this hook
+   * is already the one place that turns ids into pins. When the service
+   * arrives, uploads come back from the server like everything else and this
+   * falls away.
+   */
+  const uploads = useUploads();
+
+  /** The request's own list: deduplicated, sorted, and library-only. */
   const wanted = useMemo(
-    () => (ids === null ? null : [...new Set(ids)].sort()),
+    () =>
+      ids === null
+        ? null
+        : [...new Set(ids)].filter((id) => !isUploadId(id)).sort(),
     [ids],
   );
 
@@ -56,9 +76,7 @@ export const usePinsByIds = (ids: readonly string[] | null) => {
   const query = useQuery({
     queryKey: feedKey({ kind: "ids", ids: wanted ?? [] }),
     enabled: key !== null && key !== "",
-    staleTime: Infinity,
-    retry: shouldRetryFeed,
-    retryDelay: (attempt) => RETRY_BASE_DELAY_MS * 2 ** attempt,
+    ...FEED_QUERY_OPTIONS,
     queryFn: async ({ signal }) => {
       const list = (key ?? "").split(",");
       const chunks: string[][] = [];
@@ -82,8 +100,11 @@ export const usePinsByIds = (ids: readonly string[] | null) => {
   const byId = useMemo(() => {
     const map = new Map<string, Pin>();
     for (const pin of query.data ?? []) map.set(pin.id, pin);
+    // Session uploads last, so they win for their own ids — nothing else can
+    // claim them, but the intent is explicit rather than incidental.
+    for (const upload of uploads ?? []) map.set(upload.id, upload);
     return map;
-  }, [query.data]);
+  }, [query.data, uploads]);
 
   const resolve = useCallback(
     (order: readonly string[]): Pin[] =>
@@ -93,5 +114,16 @@ export const usePinsByIds = (ids: readonly string[] | null) => {
     [byId],
   );
 
-  return { query, resolve };
+  /**
+   * Is there still something to wait for?
+   *
+   * **Not `query.data === undefined`**, which is what callers asked before and
+   * which is wrong in two directions now: a list of nothing but uploads never
+   * makes a request, so `data` stays undefined for ever and the page sits on
+   * "Loading"; and a list with no ids at all is not loading either.
+   */
+  const pending =
+    wanted !== null && wanted.length > 0 && query.data === undefined;
+
+  return { query, resolve, pending };
 };

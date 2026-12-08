@@ -3,11 +3,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import {
-  RETRY_BASE_DELAY_MS,
+  FEED_QUERY_OPTIONS,
   fetchFeedPage,
   feedKey,
   feedPageUrl,
-  shouldRetryFeed,
 } from "@/lib/feed/fetch-page";
 import { mergePins } from "@/lib/feed/merge";
 import { pageSizeFor } from "@/lib/feed/page-size";
@@ -100,24 +99,16 @@ export const useFeed = ({
       fetchFeedPage(feedPageUrl(query, pageParam, size), signal),
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     initialData: { pages: [firstPage], pageParams: [null] },
-    // The server rendered this page moments ago and the library only changes
-    // when someone runs an ingest, so there is nothing to revalidate — and a
-    // revalidation here would refetch page one, which is the thing seeding it
-    // was for.
-    staleTime: Infinity,
+    // `staleTime` and the retry policy, from the module that owns them — the
+    // same three lines were written out here, in `use-pins-by-ids.ts` and then
+    // a third time in `upload-detail.tsx`, with the argument for 300 ms
+    // doubling attached to only one of the copies.
+    ...FEED_QUERY_OPTIONS,
     // Long enough that opening the detail overlay and coming back never loses
     // the feed. The overlay is an intercepted route so the feed stays mounted
     // anyway (§6.5), but a cold `/photo/[id]` and a browser Back should not
-    // start the wall over either.
+    // start the wall over either. This one *is* the feed's own, so it stays.
     gcTime: 30 * 60 * 1000,
-    retry: shouldRetryFeed,
-    // **300 ms doubling, not TanStack's 1,000 ms doubling.** The default gives
-    // 1,000 + 2,000 = 3,000 ms before the reader is told anything — three
-    // seconds of spinner for a dropped request, which is the same "pretending"
-    // the 400 short-circuit exists to avoid. 300 + 600 = 900 ms still absorbs a
-    // blip without making the reader wait for it. Same exponent as the tile's
-    // image retry (`tile-image.tsx`), so the two feel alike.
-    retryDelay: (attempt) => RETRY_BASE_DELAY_MS * 2 ** attempt,
     select: selectFeed,
   });
 

@@ -110,16 +110,19 @@ export const DeviceWall = ({
    * order — the kind of agreement that holds until someone changes the other
    * side.
    */
-  const { query, resolve } = usePinsByIds(ids);
+  const { query, resolve, pending } = usePinsByIds(ids);
 
   // "No ids" means "no pins", with nothing to ask anyone — derived rather than
   // fetched, which keeps the empty case out of the query's states entirely.
+  // `pending` rather than `query.data === undefined`: a list of nothing but
+  // session uploads makes no request at all, so the raw query state would
+  // leave this page loading for ever (M8c).
   const pins =
     ids === null
       ? null
       : ids.length === 0
         ? []
-        : query.data === undefined
+        : pending
           ? undefined
           : resolve(ids);
 
