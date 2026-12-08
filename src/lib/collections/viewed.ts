@@ -1,0 +1,43 @@
+import { createDeviceStore, isStoredId } from "@/lib/device/store";
+
+/**
+ * Recently viewed images, on this device (`impeccable/ux-28`).
+ *
+ * The product doc asks for it "capped and clearable", and both halves matter.
+ * **Capped**, because this list is written *for* the reader rather than *by*
+ * them — every photo they open joins it, so without a bound it grows forever
+ * and the page becomes a worse copy of the feed. **Clearable**, because a
+ * history nobody asked for should be possible to be rid of.
+ */
+
+/**
+ * Forty, the same as a feed page.
+ *
+ * One screen of the wall at the widest breakpoint, so `/history` is a page of
+ * tiles rather than an endless one — and far enough back to answer "what was
+ * that image I saw earlier", which is the whole job.
+ */
+export const MAX_VIEWED = 40;
+
+const store = createDeviceStore<string>({
+  key: "pinsplash.viewed.v1",
+  isEntry: isStoredId,
+  cap: MAX_VIEWED,
+});
+
+/** The store itself — see `liked.ts` for why it is one object. */
+export const viewedStore = store;
+
+/**
+ * Record a view, most recent first and never twice.
+ *
+ * Re-opening an image **moves** it to the front rather than adding a second
+ * entry: the list answers "what have I looked at", and a reader who returns to
+ * one photo three times has looked at one photo.
+ */
+export const recordViewed = (pinId: string): string[] => {
+  const current = store.snapshot();
+  return store.write([pinId, ...current.filter((id) => id !== pinId)]);
+};
+
+export const clearViewed = (): string[] => store.write([]);

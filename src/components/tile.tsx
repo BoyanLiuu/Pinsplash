@@ -1,3 +1,4 @@
+import { TileActions } from "@/components/tile-actions";
 import { TileImage } from "@/components/tile-image";
 import type { StyleWithVars } from "@/lib/css-vars";
 import type { Pin } from "@/lib/feed/pin";
@@ -80,6 +81,9 @@ export const Tile = ({
         eager={eager}
         sizes={sizes}
       />
+      {/* After the link in the DOM and above it on the z-axis, so the tile stays
+          one click target and this still takes its own clicks. */}
+      <TileActions pinId={pin.id} alt={pin.altText} />
     </div>
   );
 };

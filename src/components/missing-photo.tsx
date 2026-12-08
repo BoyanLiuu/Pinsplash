@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { TextPanel } from "@/components/text-panel";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -30,7 +31,7 @@ export const MissingPhoto = ({
 }: {
   withFeedLink?: boolean;
 }) => (
-  <div className="max-w-xl py-10">
+  <TextPanel>
     <h1 className="text-2xl font-semibold">That image is not here</h1>
     <p className="mt-2 text-sm text-muted-foreground">
       The link may be older than the library — nothing in Pinsplash is permanent
@@ -44,5 +45,5 @@ export const MissingPhoto = ({
         <Link href="/">Back to the feed</Link>
       </Button>
     ) : null}
-  </div>
+  </TextPanel>
 );

@@ -177,6 +177,20 @@ const rankFeed = cache(
         return { ranked, direction: "desc" };
       }
 
+      case "ids": {
+        // **The caller's order, kept.** `/likes` is newest-first and a board is
+        // in the order its owner arranged, so neither can be re-ranked here. The
+        // index is the sort key, which keeps the cursor machinery below working
+        // unchanged, and an id the library no longer holds is simply absent —
+        // a device list outlives the library it points at, exactly as a shared
+        // link does.
+        const ranked = query.ids.flatMap((id, index) => {
+          const row = rowsById.get(id);
+          return row ? [{ row, sortKey: index }] : [];
+        });
+        return { ranked, direction: "asc" };
+      }
+
       case "related": {
         const subject = rowsById.get(query.relatedTo);
         if (!subject) return { ranked: [], direction: "desc" };

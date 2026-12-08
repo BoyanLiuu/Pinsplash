@@ -25,11 +25,12 @@ describe("Cache-Control on a feed page", () => {
     expect(header).toContain("stale-while-revalidate=86400");
   });
 
-  it("is the same for every feed kind, because none of them varies by viewer", async () => {
+  it("is the same for every *shared* feed kind, because none of those varies by viewer", async () => {
     for (const query of [
       "?size=3",
       "?kind=topic&topic=night&size=3",
       "?kind=search&q=forest&size=3",
+      "?kind=related&relatedTo=unsplash%3AfVqKjePcClo&size=3",
     ]) {
       const response = await call(query);
       expect(response.status, query).toBe(200);
@@ -37,6 +38,30 @@ describe("Cache-Control on a feed page", () => {
         "s-maxage=3600",
       );
     }
+  });
+
+  it("never lets a shared cache hold an id list, because that list is a person", async () => {
+    /**
+     * **The one kind that does vary by viewer**, and the test that was here
+     * before M8a said the opposite: "the same for every feed kind, because none
+     * of them varies by viewer". `kind=ids` is someone's likes or their viewing
+     * history, sent as a query string — so the shared header's own premise,
+     * "identical for every visitor", is false for it.
+     *
+     * Inheriting that header would have put a reader's liked list in a shared
+     * edge cache key and in edge logs, marked cacheable by any intermediary,
+     * which is the opposite of why this data is kept on the device. It would
+     * also not have worked as a cache: one entry per id combination is one entry
+     * per device.
+     */
+    const response = await call("?kind=ids&ids=unsplash%3AfVqKjePcClo&size=3");
+    expect(response.status).toBe(200);
+
+    const header = response.headers.get("Cache-Control");
+    expect(header).toContain("private");
+    expect(header).toContain("no-store");
+    expect(header).not.toContain("public");
+    expect(header).not.toContain("s-maxage");
   });
 
   it("does not vary on anything, so one entry serves everyone", async () => {

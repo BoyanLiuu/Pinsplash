@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { parseFeedRequest } from "@/lib/feed/schema";
+import type { FeedQuery } from "@/lib/feed/schema";
 import { InvalidCursorError, getFeedPage } from "@/lib/server/feed-service";
 
 /**
@@ -16,13 +17,36 @@ import { InvalidCursorError, getFeedPage } from "@/lib/server/feed-service";
 /**
  * One hour at Vercel's edge, then a background rebuild.
  *
- * The Editorial and topic feeds have a fixed order and no personalisation, so
- * page 2's URL and response are identical for every visitor — which is the whole
- * reason this is cacheable (ARCHITECTURE §6.4). `stale-while-revalidate` means a
- * visitor after the hour still gets the old copy immediately while the edge
- * refetches behind them, so nobody waits for a rebuild.
+ * The Editorial, topic, search and related feeds have a fixed order and no
+ * personalisation, so a page's URL and response are identical for every visitor
+ * — which is the whole reason this is cacheable (ARCHITECTURE §6.4).
+ * `stale-while-revalidate` means a visitor after the hour still gets the old
+ * copy immediately while the edge refetches behind them, so nobody waits for a
+ * rebuild.
  */
-const CACHE_HEADER = "public, s-maxage=3600, stale-while-revalidate=86400";
+const SHARED_CACHE_HEADER =
+  "public, s-maxage=3600, stale-while-revalidate=86400";
+
+/**
+ * **`kind=ids` is never shared, and that is the point of it.**
+ *
+ * It is the app's first per-reader request: the id list *is* someone's likes or
+ * their viewing history, sent as a query string. The header above assumes the
+ * opposite — its own comment says "identical for every visitor" — so inheriting
+ * it would mean a reader's liked list sitting in a shared edge cache key, and in
+ * edge logs, marked cacheable by any intermediary between them and us. That
+ * contradicts the reason this data is kept on the device at all (`recent.ts`:
+ * "nothing here should reach the server").
+ *
+ * It also would not work as a cache: the key is the id combination, so there is
+ * one entry per device — the opposite of what an edge cache is for. And it has
+ * nothing to gain, being forty primary-key lookups.
+ */
+const PRIVATE_CACHE_HEADER = "private, no-store";
+
+/** The header a kind's answer may be stored under. */
+const cacheHeaderFor = (kind: FeedQuery["kind"]): string =>
+  kind === "ids" ? PRIVATE_CACHE_HEADER : SHARED_CACHE_HEADER;
 
 /**
  * An error is never cached. A 400 cached for an hour would pin a transient
@@ -49,7 +73,7 @@ export async function GET(request: NextRequest) {
     const { pins, nextCursor } = await getFeedPage(query, cursor, size);
     return Response.json(
       { pagination: { size: pins.length, nextCursor }, pins },
-      { headers: { "Cache-Control": CACHE_HEADER } },
+      { headers: { "Cache-Control": cacheHeaderFor(query.kind) } },
     );
   } catch (error) {
     if (error instanceof InvalidCursorError) {

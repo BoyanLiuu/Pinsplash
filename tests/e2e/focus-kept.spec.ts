@@ -63,13 +63,36 @@ test("keeps the focused tile mounted after it scrolls out of the window", async 
   expect(await focusedPin(page)).toBe(pinned);
   expect(await mountedCount(page)).toBeLessThanOrEqual(MOUNT_BUDGET);
 
-  // And Tab moves to another tile rather than to the document, which is the
-  // reader-visible consequence.
+  // And Tab keeps focus inside the feed rather than dropping it to the
+  // document, which is the reader-visible consequence.
+  //
+  // **Asserted against the wall, not a class name.** This checked for
+  // `tile-link` until M8a put a like control on every tile — so Tab from a
+  // tile's link now reaches that tile's own button first, which is correct and
+  // broke an assertion that was narrower than the contract it stood for.
+  // **Twice**, because a tile now holds two focusables: the first Tab reaches
+  // this tile's own like control, the second has to leave the tile — and
+  // "leaves the tile but stays in the feed" is the property that was being
+  // asserted before M8a added the second one. One Tab would be satisfied by
+  // the pinned tile's own heart, which proves less than it looks.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   expect(
-    await page.evaluate(() => document.activeElement?.className ?? ""),
-    "focus left the feed entirely",
-  ).toContain("tile-link");
+    await page.evaluate((pin) => {
+      const active = document.activeElement;
+      const wall = document.querySelector('[data-wall="feed"]');
+      // **The positive form.** `closest(...) !== pin` is also true when focus
+      // is on nothing at all, so the assertion passed for a case its own name
+      // rules out.
+      const onTile = active?.closest("[data-pin-id]") ?? null;
+      return {
+        inFeed: wall?.contains(active) ?? false,
+        onAnotherTile:
+          onTile !== null && onTile.getAttribute("data-pin-id") !== pin,
+      };
+    }, pinned),
+    "focus left the feed, or never left the pinned tile",
+  ).toEqual({ inFeed: true, onAnotherTile: true });
 });
 
 test("releases the pin once focus leaves the wall", async ({ page }) => {

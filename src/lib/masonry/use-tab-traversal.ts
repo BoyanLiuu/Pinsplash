@@ -23,6 +23,18 @@ import { useEffect, useEffectEvent } from "react";
  * synchronously, before React can render anything, so the element to focus has
  * to be made to exist first and then focused.
  */
+/**
+ * What counts as focusable inside a tile.
+ *
+ * Named because the predicate above depends on it being *complete*: M8a added a
+ * second control to every tile and broke this hook, and M8b adds a third (a save
+ * button, possibly a popover trigger). A selector that misses the new one
+ * reproduces the same bug in the same place, with a test that passes because it
+ * only ever sees a link and a heart.
+ */
+const FOCUSABLE =
+  'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export const useTabTraversal = ({
   container,
   hasMore,
@@ -37,10 +49,20 @@ export const useTabTraversal = ({
 
     const tiles = [...element.querySelectorAll<HTMLElement>(".masonry-tile")];
     const last = tiles.at(-1);
-    const focusedTile = (event.target as HTMLElement | null)?.closest(
-      ".masonry-tile",
-    );
-    if (!last || focusedTile !== last) return;
+    if (!last) return;
+
+    /**
+     * **Only from the last focusable *in* that tile**, which matters since M8a.
+     *
+     * This asked "is the focused element inside the last tile", and that was
+     * right while a tile held exactly one focusable. A tile now also has a like
+     * control, so Tab from the last tile's *link* was being hijacked — the feed
+     * scroll-jumped and the reader never reached their own heart. The condition
+     * has to be "there is nothing after this inside the tile", not "this is in
+     * the last tile".
+     */
+    const focusables = [...last.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    if (event.target !== focusables.at(-1)) return;
 
     // The reader is on the last tile in the DOM. If that is also the last tile
     // of the feed, Tab should leave — there is genuinely nothing after it.

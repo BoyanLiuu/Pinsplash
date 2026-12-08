@@ -20,7 +20,13 @@ import { COLOR_BUCKET_IDS } from "@/lib/search/colors";
  * where untrusted input meets the database.
  */
 
-export const FEED_KINDS = ["home", "topic", "search", "related"] as const;
+export const FEED_KINDS = [
+  "home",
+  "topic",
+  "search",
+  "related",
+  "ids",
+] as const;
 
 export type FeedKind = (typeof FEED_KINDS)[number];
 
@@ -58,6 +64,21 @@ const feedQuerySchema = z.discriminatedUnion("kind", [
     color: colorSchema.optional(),
   }),
   z.object({ kind: z.literal("related"), relatedTo: z.string().min(1) }),
+  /**
+   * An explicit list of ids, in the order asked for.
+   *
+   * **For the device-local lists.** `/likes`, `/history` and a board page know
+   * *which* images they want but only in the browser, because the list is in
+   * local storage — the server cannot know it and must not guess. The first
+   * version of those pages handed the whole library across the client boundary
+   * instead, and it measured: `likes.html` came to 273 KB against 147 KB for the
+   * home page, which actually paints forty tiles. So the browser asks for the
+   * pins it needs by id.
+   *
+   * No cursor and no ranking: the caller's order *is* the order, and a
+   * device list is already capped by its own store.
+   */
+  z.object({ kind: z.literal("ids"), ids: z.array(z.string().min(1)).min(1) }),
 ]);
 
 export type FeedQuery = z.infer<typeof feedQuerySchema>;
@@ -65,6 +86,7 @@ export type FeedQuery = z.infer<typeof feedQuerySchema>;
 const requestSchema = z.object({
   kind: z.enum(FEED_KINDS).default("home"),
   topic: z.string().optional(),
+  ids: z.string().optional(),
   q: z.string().optional(),
   orientation: z.string().optional(),
   color: z.string().optional(),
@@ -99,6 +121,7 @@ const ALLOWED_PARAMS: Record<FeedKind, readonly string[]> = {
   topic: ["topic"],
   search: ["q", "orientation", "color"],
   related: ["relatedTo"],
+  ids: ["ids"],
 };
 
 /**
@@ -131,7 +154,7 @@ export const parseFeedRequest = (
   const flat = requestSchema.safeParse(Object.fromEntries(params));
   if (!flat.success) return { ok: false, message: describe(flat.error) };
 
-  const { kind, topic, q, orientation, color, relatedTo, cursor, size } =
+  const { kind, topic, ids, q, orientation, color, relatedTo, cursor, size } =
     flat.data;
 
   // A parameter that does not belong to this kind is an error, not something to
@@ -154,6 +177,12 @@ export const parseFeedRequest = (
     ...(kind === "topic" ? { topic } : {}),
     ...(kind === "search" ? { q, orientation, color } : {}),
     ...(kind === "related" ? { relatedTo } : {}),
+    // Comma-separated on the wire, because a list of forty ids is what this
+    // kind is for and forty repeated parameters is a worse URL. Split here, so
+    // the service only ever sees the array.
+    ...(kind === "ids"
+      ? { ids: (ids ?? "").split(",").filter((id) => id.length > 0) }
+      : {}),
   });
   if (!query.success) return { ok: false, message: describe(query.error) };
 

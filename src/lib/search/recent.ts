@@ -1,62 +1,20 @@
+import { createDeviceStore } from "@/lib/device/store";
+import { MAX_QUERY_LENGTH } from "@/lib/feed/page-limits";
+
 /**
  * Recent searches, on this device only (`impeccable/ux-12`).
  *
- * Local storage rather than a cookie or a row: there is no account in this app
- * (ARCHITECTURE §1), nothing here should reach the server, and a cookie would
- * send the reader's search history on every request including every image.
+ * Local storage rather than a cookie or a row: nothing here should reach the
+ * server, and a cookie would send the reader's search history on every request
+ * including every image.
  *
- * **Reads are defensive because the value is not ours.** It is editable by the
- * reader, written by an older version of this code, and shared with whatever
- * else is on the origin. So the parse drops anything that is not a short list of
- * non-empty strings rather than trusting the shape — `CLAUDE.md`'s rule about
- * casting at a boundary applies to storage exactly as it does to a response.
- * `client-localstorage-schema` is the same point: the key is versioned, so the
- * next shape change cannot be handed a value in the old one.
+ * **The mechanism moved to `device/store.ts` at M8a**, which is where the
+ * reasons for the cached snapshot, the `null` server snapshot, the defensive
+ * parse, the cap and the versioned key now live. This file was the first of what
+ * became four such lists — likes, recently viewed and boards followed — and
+ * keeping its own copy would have meant four places to get those four things
+ * right. Its specs are unchanged, which is what proves the move.
  */
-
-import { MAX_QUERY_LENGTH } from "@/lib/feed/page-limits";
-
-const KEY = "pinsplash.recent.v1";
-
-/**
- * The list, cached, so `getSnapshot` can return the same array twice.
- *
- * **This cache is what makes the store usable from React at all.**
- * `useSyncExternalStore` compares snapshots with `Object.is` and re-renders
- * whenever they differ, so a `getSnapshot` that parsed the JSON on every call
- * would hand back a new array each time and loop forever. The cache is
- * invalidated by the writers below — this module is the only one — so it cannot
- * go stale.
- */
-let cached: string[] | null = null;
-const listeners = new Set<() => void>();
-
-const publish = (next: string[]) => {
-  cached = next;
-  for (const listener of listeners) listener();
-};
-
-/**
- * React's subscription. There is nothing to listen to in *this* tab — local
- * storage fires `storage` only in others — so the only publisher is a write
- * from this module.
- */
-export const subscribeRecent = (onChange: () => void) => {
-  listeners.add(onChange);
-  return () => {
-    listeners.delete(onChange);
-  };
-};
-
-/** The current list, stable until something writes. */
-export const recentSnapshot = (): string[] => (cached ??= readRecent());
-
-/**
- * `null` on the server, which is the honest answer: the list is on the reader's
- * device, so the server does not know it. A component distinguishes this from an
- * empty list, because "nothing yet" and "not known yet" are different screens.
- */
-export const recentServerSnapshot = (): null => null;
 
 /**
  * Eight, the prototype's list length.
@@ -67,50 +25,23 @@ export const recentServerSnapshot = (): null => null;
  */
 const MAX_RECENT = 8;
 
-/** The longest query kept — the app-wide limit, not a second copy of it. */
-const MAX_LENGTH = MAX_QUERY_LENGTH;
-
-const isUsable = (value: unknown): value is string =>
+/** A usable query: non-blank, and no longer than the app-wide limit. */
+const isQuery = (value: unknown): value is string =>
   typeof value === "string" &&
   value.trim().length > 0 &&
-  value.length <= MAX_LENGTH;
+  value.length <= MAX_QUERY_LENGTH;
 
-/**
- * The stored list, or `[]` for anything unreadable.
- *
- * Never throws. Local storage access itself can throw — Safari's private mode
- * historically did, and a blocked-cookies setting still can — and a search page
- * that fails to render because a *convenience* list could not be read would be
- * the feature breaking the thing it decorates.
- */
-/**
- * Not exported: this is the *uncached* read. A component calling it would get a
- * fresh array every time, which breaks `useSyncExternalStore`'s `Object.is`
- * comparison and loops forever — the reason `recentSnapshot` exists. Keeping the
- * foot-gun unreachable is cheaper than documenting it.
- */
-const readRecent = (): string[] => {
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isUsable).slice(0, MAX_RECENT);
-  } catch {
-    return [];
-  }
-};
+const store = createDeviceStore<string>({
+  key: "pinsplash.recent.v1",
+  isEntry: isQuery,
+  cap: MAX_RECENT,
+});
 
-const write = (queries: string[]): string[] => {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(queries));
-  } catch {
-    // Full, or storage denied. The list is still published below, so the UI
-    // stays consistent for this page view and simply forgets on reload.
-  }
-  publish(queries);
-  return queries;
-};
+export const {
+  subscribe: subscribeRecent,
+  snapshot: recentSnapshot,
+  serverSnapshot: recentServerSnapshot,
+} = store;
 
 /**
  * Add a query, most recent first, and return the new list.
@@ -123,16 +54,14 @@ const write = (queries: string[]): string[] => {
  */
 export const addRecent = (query: string): string[] => {
   const trimmed = query.trim();
-  if (!isUsable(trimmed)) return recentSnapshot();
-  // From the cache, not from storage. When `setItem` throws — full, or denied —
-  // storage still holds the old list, so computing the next write from it would
-  // lose every addition made since, not merely forget on reload as the comment
-  // below promises.
-  const existing = recentSnapshot().filter(
-    (entry) => entry.toLowerCase() !== trimmed.toLowerCase(),
-  );
-  return write([trimmed, ...existing].slice(0, MAX_RECENT));
+  if (!isQuery(trimmed)) return recentSnapshot();
+  return store.write([
+    trimmed,
+    ...recentSnapshot().filter(
+      (entry) => entry.toLowerCase() !== trimmed.toLowerCase(),
+    ),
+  ]);
 };
 
 export const removeRecent = (query: string): string[] =>
-  write(recentSnapshot().filter((entry) => entry !== query));
+  store.write(recentSnapshot().filter((entry) => entry !== query));

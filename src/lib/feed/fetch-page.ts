@@ -94,6 +94,9 @@ export const feedParams = (query: FeedQuery): URLSearchParams => {
     case "related":
       params.set("relatedTo", query.relatedTo);
       break;
+    case "ids":
+      params.set("ids", query.ids.join(","));
+      break;
     case "home":
       break;
   }

@@ -9,6 +9,7 @@ import { RecordSearch } from "@/components/record-search";
 import { PlainSearchForm } from "@/components/search-field";
 import { SearchInput } from "@/components/search-input";
 import { SearchIntentProvider } from "@/components/search-intent";
+import { TextPanel } from "@/components/text-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
 import { describeEmpty } from "@/lib/search/empty-state";
@@ -164,21 +165,6 @@ const Empty = ({ state }: { state: SearchState }) => (
       </FilterLink>
     ) : null}
   </TextPanel>
-);
-
-/**
- * The page's text column: the landing, the dead end and the loading state all
- * occupy the same box.
- *
- * M7 deleted the component that did this and immediately grew three copies of
- * `max-w-xl py-10` in one file. The deleted one carried the reason: "two copies
- * of the same four lines of markup — which is how one of them ends up restyled
- * and the other not." The heading level differs between the three (the results
- * heading owns the `h1`), which is a parameter, not a reason to duplicate the
- * wrapper.
- */
-const TextPanel = ({ children }: { children: React.ReactNode }) => (
-  <div className="max-w-xl py-10">{children}</div>
 );
 
 /** The landing (`.slanding`): what search is for, and what this device has run. */

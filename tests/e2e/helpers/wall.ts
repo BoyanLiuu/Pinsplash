@@ -573,6 +573,62 @@ export const closeOverlay = async (page: Page) => {
 };
 
 /**
+ * One tile's like control, scoped to the visible feed wall.
+ *
+ * Written out in two spec files — once as a local helper, four times inline —
+ * and unscoped in both, which is the hazard `wall` above exists for: the
+ * overlay's related wall and Next's retained DOM both hold `[data-pin-id]`
+ * elements with hearts of their own.
+ */
+export const likeButton = (page: Page, pinId: string) =>
+  wall(page).locator(`[data-pin-id="${pinId}"] .tile-like`);
+
+/**
+ * Put ids straight into a device list, before the page's own scripts run.
+ *
+ * **Because loading the feed to arrange a precondition is the expensive thing
+ * in this suite.** Measured: `gotoWall` costs 54 external image requests and
+ * about a second to quiesce, and three specs were paying it only to put one id
+ * in local storage — a precondition, not the thing under test. The specs that
+ * *do* test the round trip through the feed (and there are several) still take
+ * the long way; these put the list there directly.
+ *
+ * `addInitScript` rather than an `evaluate` after navigating, so the value is
+ * present for the first render and the page is never measured mid-change.
+ *
+ * **It seeds an initial state, so it writes only when the key is absent** —
+ * which is not a nicety. An init script runs before *every* navigation,
+ * including a reload, so a script that assigned unconditionally would put the
+ * seed back after the app had emptied the list: "Clear empties it, and the
+ * clear persists" failed exactly that way, asserting persistence against a
+ * fixture that kept resurrecting. An emptied list is stored as `[]`, which is
+ * present, so the app's own writes always win.
+ */
+export const seedDeviceList = (page: Page, key: string, ids: string[]) =>
+  page.addInitScript(
+    ([storageKey, seed]) => {
+      const name = storageKey as string;
+      if (window.localStorage.getItem(name) !== null) return;
+      window.localStorage.setItem(name, JSON.stringify(seed));
+    },
+    [key, ids] as const,
+  );
+
+export const LIKED_KEY = "pinsplash.liked.v1";
+export const VIEWED_KEY = "pinsplash.viewed.v1";
+
+/**
+ * Open one photo's own page and wait for its image.
+ *
+ * "goto `/photo/<id>`, wait for `article img`" appears in five specs. `gotoWall`
+ * and `openOverlay` were extracted at exactly this count and for this reason.
+ */
+export const openPhotoPage = async (page: Page, pinId: string) => {
+  await page.goto(`/photo/${encodeURIComponent(pinId)}`);
+  await page.locator("article img").first().waitFor();
+};
+
+/**
  * Mounted pins that fall outside an expected group.
  *
  * Written three times across the race specs — build a `Map` from the fixture,

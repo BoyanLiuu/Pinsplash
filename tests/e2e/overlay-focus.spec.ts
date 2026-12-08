@@ -67,9 +67,14 @@ test("Escape closes the overlay and returns focus to the tile that opened it", a
   // The *same* tile, not merely something in the feed: a restore that focused
   // the first tile would satisfy a weaker assertion and still lose the reader's
   // place in the tab order.
-  expect(await focusedPin(page), "focus did not return to the tile").toBe(
-    pinId,
-  );
+  //
+  // **Polled, because the dialog detaching and the focus landing are different
+  // frames.** This read it once and failed about one run in three under full
+  // suite load — measured at the moment of detach, focus is on a button outside
+  // any tile and reaches the right tile **21.3 ms (two frames) later**, so the
+  // app was right and the instrument was early. Its sibling below already
+  // polled; that difference is the whole of the flake.
+  await expect.poll(() => focusedPin(page)).toBe(pinId);
 });
 
 test("the close button closes it too, and returns focus the same way", async ({
@@ -87,7 +92,13 @@ test("the close button closes it too, and returns focus the same way", async ({
   await tile.click();
   await expect(page.getByRole("dialog")).toBeVisible();
 
-  await page.getByRole("button", { name: /close/i }).click();
+  // **Scoped to the dialog and matched exactly.** `/close/i` page-wide now
+  // resolves to two elements: M8a's like control is named after the image it
+  // belongs to, and plenty of Unsplash alt text begins "close up of…".
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await expect.poll(() => focusedPin(page)).toBe(pinId);

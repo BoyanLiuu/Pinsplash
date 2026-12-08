@@ -1,4 +1,6 @@
 import { DetailImage } from "@/components/detail-image";
+import { LikeButton } from "@/components/like-button";
+import { RecordView } from "@/components/record-view";
 import { RelatedWall } from "@/components/related-wall";
 import { ORIENTATION_LABEL, displayTitleFor } from "@/lib/feed/pin";
 import type { Attribution, Pin } from "@/lib/feed/pin";
@@ -50,6 +52,9 @@ export const PhotoDetail = ({
   related: readonly Pin[];
 }) => (
   <article>
+    {/* Recorded here, so every arrival counts — a shared link and the related
+        wall as much as a tile in the feed. */}
+    <RecordView pinId={pin.id} />
     <div className={DETAIL_GRID}>
       <div className="min-w-0">
         <DetailImage pin={pin} />
@@ -70,6 +75,17 @@ export const PhotoDetail = ({
         <h1 className="text-xl font-semibold wrap-anywhere">
           {displayTitleFor(pin)}
         </h1>
+
+        {/* The same control as a tile's, with room for a word. M8a's objective
+            is that a tile *and the detail view* can be liked, and
+            `LikeButton` is what keeps the two from being two behaviours. */}
+        <LikeButton
+          pinId={pin.id}
+          alt={pin.altText}
+          className="detail-like mt-4"
+        >
+          <span className="text-sm font-medium">Like</span>
+        </LikeButton>
 
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           <Fact label="Dimensions">

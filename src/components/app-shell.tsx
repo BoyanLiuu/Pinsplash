@@ -1,4 +1,4 @@
-import { Home, Search } from "lucide-react";
+import { Clock, Heart, Home, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -9,17 +9,30 @@ import { PlainSearchForm } from "@/components/search-field";
  * sticky top bar holding the search field, and — below 640 px, where the rail is
  * hidden — a bottom tab bar.
  *
- * Two destinations, not the prototype's five. Boards, Likes and History were
- * part of the signed-in scope that was cut, so the rail holds Home and Search
- * (ARCHITECTURE Appendix E).
+ * Four destinations, on the way to the prototype's five (`ux-20`). `NAV` below
+ * carries the history.
  *
  * A Server Component: nothing here is interactive beyond links and a GET form,
  * both of which work with no JavaScript.
  */
 
+/**
+ * The rail's destinations.
+ *
+ * **Four, where M1 had two.** Boards, Likes and History were part of the
+ * signed-in scope the 5 December revision cut, and the 7 December reversal
+ * brings them back — the prototype shows five when signed in (`ux-20`). Likes
+ * and History arrive with M8a because they are device-local and need no account;
+ * Boards follows in M8b.
+ *
+ * The phone tab bar renders the same list, so its column count follows from the
+ * length rather than being written out again.
+ */
 const NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/search", label: "Search", icon: Search },
+  { href: "/likes", label: "Likes", icon: Heart },
+  { href: "/history", label: "History", icon: Clock },
 ] as const;
 
 type NavHref = (typeof NAV)[number]["href"];
@@ -41,7 +54,7 @@ type AppShellProps = {
 };
 
 /**
- * The two destinations, rendered twice: once down the rail and once across the
+ * The destinations, rendered twice: once down the rail and once across the
  * phone tab bar. Only the typography and spacing differ, so `className` is the
  * difference and everything else — including which link is marked as the current
  * page — has one owner. Threading `aria-current` to one copy and not the other
@@ -117,12 +130,15 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
       </main>
     </div>
 
-    {/* The same two destinations as the rail, which is hidden at this width. Only
+    {/* The same destinations as the rail, which is hidden at this width. Only
         one of the two is ever in the accessibility tree, because the other is
         `display: none`, so they can share a label. */}
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 bg-sidebar px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] text-sidebar-foreground sm:hidden"
+      // The column count comes from `NAV.length`, so adding a destination does
+      // not leave the tab bar silently clipping one.
+      style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(0, 1fr))` }}
+      className="fixed inset-x-0 bottom-0 z-30 grid bg-sidebar px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] text-sidebar-foreground sm:hidden"
     >
       <NavLinks
         current={current}
