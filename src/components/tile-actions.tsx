@@ -1,4 +1,6 @@
 import { LikeButton } from "@/components/like-button";
+import { SaveToBoard } from "@/components/save-to-board";
+import type { Pin } from "@/lib/feed/pin";
 
 /**
  * The actions a tile offers on hover and on focus (`impeccable/ux-1`, `.tu`).
@@ -16,13 +18,17 @@ import { LikeButton } from "@/components/like-button";
  * there is no hover at all, so it stays visible below the pointer media query
  * (`globals.css`).
  *
- * This component is only *placement*; `LikeButton` owns the behaviour, because
- * the detail view needs the same behaviour and none of this placement. The
- * wrapper stays a wrapper rather than collapsing into the button: `ux-1` puts a
- * Save control beside the heart, which M8b adds here.
+ * This component is only *placement*; `LikeButton` and `SaveToBoard` own the
+ * behaviour, because the detail view needs both and none of this placement.
+ * M8b filled the second slot `ux-1` always showed beside the heart — which is
+ * why the wrapper stayed a wrapper rather than collapsing into the button.
  */
-export const TileActions = ({ pinId, alt }: { pinId: string; alt: string }) => (
+export const TileActions = ({ pin }: { pin: Pin }) => (
   <div className="tile-actions">
-    <LikeButton pinId={pinId} alt={alt} />
+    {/* `SaveToBoard` takes the whole pin because its popover shows the
+        photograph being filed; `LikeButton` needs only an id and a name, and
+        is left that way. */}
+    <SaveToBoard pin={pin} className="tile-save" />
+    <LikeButton pinId={pin.id} alt={pin.altText} />
   </div>
 );

@@ -1,4 +1,4 @@
-import { Clock, Heart, Home, Search } from "lucide-react";
+import { Clock, Heart, Home, LayoutGrid, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -9,8 +9,7 @@ import { PlainSearchForm } from "@/components/search-field";
  * sticky top bar holding the search field, and — below 640 px, where the rail is
  * hidden — a bottom tab bar.
  *
- * Four destinations, on the way to the prototype's five (`ux-20`). `NAV` below
- * carries the history.
+ * The prototype's five destinations (`ux-20`). `NAV` below carries the history.
  *
  * A Server Component: nothing here is interactive beyond links and a GET form,
  * both of which work with no JavaScript.
@@ -19,11 +18,11 @@ import { PlainSearchForm } from "@/components/search-field";
 /**
  * The rail's destinations.
  *
- * **Four, where M1 had two.** Boards, Likes and History were part of the
+ * **Five, where M1 had two.** Boards, Likes and History were part of the
  * signed-in scope the 5 December revision cut, and the 7 December reversal
- * brings them back — the prototype shows five when signed in (`ux-20`). Likes
- * and History arrive with M8a because they are device-local and need no account;
- * Boards follows in M8b.
+ * brought them back — all three are device-local, so none of them waits for an
+ * account. Likes and History arrived with M8a, Boards with M8b, which completes
+ * the prototype's rail (`ux-20`).
  *
  * The phone tab bar renders the same list, so its column count follows from the
  * length rather than being written out again.
@@ -31,6 +30,7 @@ import { PlainSearchForm } from "@/components/search-field";
 const NAV = [
   { href: "/", label: "Home", icon: Home },
   { href: "/search", label: "Search", icon: Search },
+  { href: "/boards", label: "Boards", icon: LayoutGrid },
   { href: "/likes", label: "Likes", icon: Heart },
   { href: "/history", label: "History", icon: Clock },
 ] as const;

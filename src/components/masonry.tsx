@@ -2,6 +2,7 @@ import { Tile } from "@/components/tile";
 import type { Pin } from "@/lib/feed/pin";
 import { EAGER_TILES, preloadFirstTiles } from "@/lib/images/preload";
 import { OVERLAY_TILE_SIZES, TILE_SIZES } from "@/lib/images/sizes";
+import { WALL_TRAITS, type WallKind } from "@/lib/masonry/walls";
 import { masonryVars, tileVars } from "@/lib/masonry/first-paint";
 import type { FirstPaint } from "@/lib/masonry/first-paint";
 
@@ -35,16 +36,18 @@ import type { FirstPaint } from "@/lib/masonry/first-paint";
  * one. 207 pins across four counts measured at 10.7 µs, linear in the feed.
  */
 /**
- * Which wall a `Masonry` is, named so the three consumers cannot drift.
+ * The wall vocabulary lives in `lib/masonry/walls.ts` and is re-exported here.
  *
- * The producer was already type-safe; the readers were string literals — the
- * overlay's focus fallback, the spec helper's scope, and two assertions. Rename
- * the attribute with those spelled out and the focus fallback silently stops
- * finding the wall, which is a branch no spec covers.
+ * Re-exported rather than moved outright because every reader of these names
+ * imports them from this module, and because a hook that is not a component
+ * now needs them too — `src/lib` must not import `src/components`.
  */
-export const FEED_WALL = "feed";
-export const RELATED_WALL = "related";
-export type WallKind = typeof FEED_WALL | typeof RELATED_WALL;
+export {
+  BOARD_WALL,
+  FEED_WALL,
+  RELATED_WALL,
+  type WallKind,
+} from "@/lib/masonry/walls";
 
 export const Masonry = ({
   pins,
@@ -53,6 +56,8 @@ export const Masonry = ({
   mounted,
   setSize,
   label,
+  actions,
+  placeholder,
   wall,
 }: {
   pins: readonly Pin[];
@@ -87,6 +92,27 @@ export const Masonry = ({
   /** What the list is: "Photographs", "Results for sea". */
   label: string;
   /**
+   * What a tile offers, when it is not the feed's like-and-save pair.
+   *
+   * **A render prop, because "what a tile offers" is the host's business and
+   * "where tiles go" is this component's.** M8b's board wall puts a reorder
+   * handle and Remove where the feed puts a heart; switching on `wall` inside
+   * `tile.tsx` would make the tile know about boards, and every later wall would
+   * add another branch to it. Omitted means the feed's own actions, so the three
+   * existing callers are unchanged.
+   */
+  actions?: (pin: Pin) => React.ReactNode;
+  /**
+   * Something other than an image occupying a slot.
+   *
+   * Returning a node replaces the tile's contents — image, link and actions —
+   * while keeping its box, its key and its ARIA position. `ux-23`'s undo is why:
+   * a removed photograph leaves a "Removed from this board · Undo" panel **in
+   * its own place**, which is what makes the undo restore a position rather than
+   * a membership. Returning `null` leaves the tile alone.
+   */
+  placeholder?: (pin: Pin) => React.ReactNode;
+  /**
    * Which wall this is, as a stable hook for the specs.
    *
    * There can be two on screen at once from M8: the feed, and the related wall
@@ -100,24 +126,26 @@ export const Masonry = ({
   /**
    * `sizes` follows the wall, not the viewport.
    *
-   * The feed's wall spans the page; the overlay's related wall spans a panel
-   * narrower than it. `sizes` is a promise about the *rendered* width, so one
+   * The feed's wall spans the page, and so do search results and a board; the
+   * overlay's related wall spans a panel narrower than any of them. `sizes` is a promise about the *rendered* width, so one
    * constant for both over-promises by a third inside the panel and fetches a
    * rung too high for every thumbnail (`OVERLAY_TILE_SIZES` has the numbers).
    */
-  const tileSizes = wall === FEED_WALL ? TILE_SIZES : OVERLAY_TILE_SIZES;
+  const traits = WALL_TRAITS[wall];
+  const tileSizes = traits.width === "panel" ? OVERLAY_TILE_SIZES : TILE_SIZES;
   /**
-   * **Only the feed's wall preloads, and the `wall` prop is what says so.**
+   * **Only a first screen preloads, and `WALL_TRAITS` is what says so.**
    *
-   * §6.3 preloads the first ten tiles because they are the first screen. The
-   * related wall is not a first screen: on the cold photo page it is *below* the
+   * §6.3 preloads the first ten tiles because they are the first screen — true
+   * of the feed, of search results and of a board. The related wall is not a
+   * first screen: on the cold photo page it is *below* the
    * detail image, and in the overlay it arrives with it — so preloading ten of
    * its thumbnails put them in the head ahead of the one image the reader
    * actually opened, which is `fetchPriority="high"` in body markup with no
    * preload of its own. Whether a wall is the first screen is a property of the
    * host, not of this component, which is exactly what `wall` already carries.
    */
-  if (wall === FEED_WALL) preloadFirstTiles(pins);
+  if (traits.firstScreen) preloadFirstTiles(pins);
 
   const indices = mounted ?? pins.map((_, index) => index);
 
@@ -164,10 +192,12 @@ export const Masonry = ({
               // Eager only on the feed's wall: §6.3's "first screen" is the
               // page's, and the related wall is below the detail image on the
               // cold page and arrives with it in the overlay.
-              eager={wall === FEED_WALL && index < EAGER_TILES}
+              eager={traits.firstScreen && index < EAGER_TILES}
               position={index + 1}
               setSize={setSize}
               sizes={tileSizes}
+              actions={actions?.(pins[index])}
+              placeholder={placeholder?.(pins[index])}
             />
           ),
         )}

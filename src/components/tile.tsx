@@ -39,6 +39,8 @@ export const Tile = ({
   position,
   setSize,
   sizes,
+  actions,
+  placeholder,
 }: {
   pin: Pin;
   /** This tile's position at all four column counts — see `first-paint.ts`. */
@@ -51,6 +53,22 @@ export const Tile = ({
   position: number;
   /** `aria-setsize`: the feed's total, or `-1` while pages are still arriving. */
   setSize: number;
+  /**
+   * What this tile offers, above the stretched link.
+   *
+   * `undefined` means the feed's own pair (`TileActions`); a host that wants
+   * something else — M8b's board wall — passes it. The default lives here
+   * rather than in `masonry.tsx` so a tile rendered directly still has it.
+   */
+  actions?: React.ReactNode;
+  /**
+   * Content that replaces the image, the link and the actions.
+   *
+   * The box, the key and the ARIA position stay, which is the point: `ux-23`'s
+   * undo panel has to sit in the removed photograph's own slot, or the undo
+   * restores a membership instead of a position.
+   */
+  placeholder?: React.ReactNode;
 }) => {
   const style: StyleWithVars = { ...vars, backgroundColor: pin.dominantColor };
 
@@ -71,19 +89,25 @@ export const Tile = ({
       className="masonry-tile"
       style={style}
     >
-      <TileImage
-        href={photoHref(pin.id)}
-        // The image's `alt` is the link's accessible name. `altText` is never
-        // empty — `altTextFor` falls back to the title (N9) — so no tile is
-        // announced as just "link".
-        alt={pin.altText}
-        {...imageAttrs(pin.images)}
-        eager={eager}
-        sizes={sizes}
-      />
-      {/* After the link in the DOM and above it on the z-axis, so the tile stays
-          one click target and this still takes its own clicks. */}
-      <TileActions pinId={pin.id} alt={pin.altText} />
+      {placeholder == null ? (
+        <>
+          <TileImage
+            href={photoHref(pin.id)}
+            // The image's `alt` is the link's accessible name. `altText` is
+            // never empty — `altTextFor` falls back to the title (N9) — so no
+            // tile is announced as just "link".
+            alt={pin.altText}
+            {...imageAttrs(pin.images)}
+            eager={eager}
+            sizes={sizes}
+          />
+          {/* After the link in the DOM and above it on the z-axis, so the tile
+              stays one click target and this still takes its own clicks. */}
+          {actions ?? <TileActions pin={pin} />}
+        </>
+      ) : (
+        placeholder
+      )}
     </div>
   );
 };

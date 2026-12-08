@@ -1,5 +1,6 @@
 import { DetailImage } from "@/components/detail-image";
 import { LikeButton } from "@/components/like-button";
+import { SaveToBoard } from "@/components/save-to-board";
 import { RecordView } from "@/components/record-view";
 import { RelatedWall } from "@/components/related-wall";
 import { ORIENTATION_LABEL, displayTitleFor } from "@/lib/feed/pin";
@@ -76,16 +77,18 @@ export const PhotoDetail = ({
           {displayTitleFor(pin)}
         </h1>
 
-        {/* The same control as a tile's, with room for a word. M8a's objective
-            is that a tile *and the detail view* can be liked, and
-            `LikeButton` is what keeps the two from being two behaviours. */}
-        <LikeButton
-          pinId={pin.id}
-          alt={pin.altText}
-          className="detail-like mt-4"
-        >
-          <span className="text-sm font-medium">Like</span>
-        </LikeButton>
+        {/* The same two controls a tile offers, with room for their words. The
+            objective for both milestones is that a tile *and the detail view*
+            can be liked and saved; `LikeButton` and `SaveToBoard` are what keep
+            each of those from becoming two behaviours. */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <SaveToBoard pin={pin} className="detail-save">
+            Save
+          </SaveToBoard>
+          <LikeButton pinId={pin.id} alt={pin.altText} className="detail-like">
+            <span className="text-sm font-medium">Like</span>
+          </LikeButton>
+        </div>
 
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           <Fact label="Dimensions">

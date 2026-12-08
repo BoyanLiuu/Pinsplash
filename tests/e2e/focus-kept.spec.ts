@@ -66,19 +66,20 @@ test("keeps the focused tile mounted after it scrolls out of the window", async 
   // And Tab keeps focus inside the feed rather than dropping it to the
   // document, which is the reader-visible consequence.
   //
-  // **Asserted against the wall, not a class name.** This checked for
-  // `tile-link` until M8a put a like control on every tile — so Tab from a
-  // tile's link now reaches that tile's own button first, which is correct and
-  // broke an assertion that was narrower than the contract it stood for.
-  // **Twice**, because a tile now holds two focusables: the first Tab reaches
-  // this tile's own like control, the second has to leave the tile — and
-  // "leaves the tile but stays in the feed" is the property that was being
-  // asserted before M8a added the second one. One Tab would be satisfied by
-  // the pinned tile's own heart, which proves less than it looks.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  expect(
-    await page.evaluate((pin) => {
+  /**
+   * **Asserted against the wall, not a class name.** This checked for
+   * `tile-link` until M8a put a like control on every tile — so Tab from a
+   * tile's link reaches that tile's own button first, which is correct and
+   * broke an assertion narrower than the contract it stood for.
+   *
+   * **Tab until focus leaves the tile, rather than a fixed number of presses.**
+   * The fixed number was two for M8a's one control and had to become three the
+   * moment M8b added Save, which is a test encoding a count nobody promised.
+   * The property is "focus can walk out of the pinned tile and is still in the
+   * feed when it does"; the bound just keeps a broken build from hanging.
+   */
+  const where = (pin: string | null) =>
+    page.evaluate((id) => {
       const active = document.activeElement;
       const wall = document.querySelector('[data-wall="feed"]');
       // **The positive form.** `closest(...) !== pin` is also true when focus
@@ -88,11 +89,20 @@ test("keeps the focused tile mounted after it scrolls out of the window", async 
       return {
         inFeed: wall?.contains(active) ?? false,
         onAnotherTile:
-          onTile !== null && onTile.getAttribute("data-pin-id") !== pin,
+          onTile !== null && onTile.getAttribute("data-pin-id") !== id,
       };
-    }, pinned),
-    "focus left the feed, or never left the pinned tile",
-  ).toEqual({ inFeed: true, onAnotherTile: true });
+    }, pin);
+
+  let focus = await where(pinned);
+  for (let press = 0; press < 6 && !focus.onAnotherTile; press++) {
+    await page.keyboard.press("Tab");
+    focus = await where(pinned);
+  }
+
+  expect(focus, "focus left the feed, or never left the pinned tile").toEqual({
+    inFeed: true,
+    onAnotherTile: true,
+  });
 });
 
 test("releases the pin once focus leaves the wall", async ({ page }) => {

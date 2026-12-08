@@ -1,22 +1,15 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import { FeedError, FeedLoading } from "@/components/feed-status";
 import { Masonry } from "@/components/masonry";
 import { TextPanel } from "@/components/text-panel";
 import { Button } from "@/components/ui/button";
-import type { DeviceStore } from "@/lib/device/store";
-import {
-  RETRY_BASE_DELAY_MS,
-  feedKey,
-  feedPageUrl,
-  fetchFeedPage,
-  shouldRetryFeed,
-} from "@/lib/feed/fetch-page";
-import { MAX_PAGE_SIZE } from "@/lib/feed/page-limits";
+import { type ReadableDeviceStore, useDeviceList } from "@/lib/device/store";
+import { photoCount } from "@/lib/format/counts";
+import { usePinsByIds } from "@/lib/feed/use-pins-by-ids";
 import { computeFirstPaint } from "@/lib/masonry/first-paint";
 
 /**
@@ -35,19 +28,13 @@ import { computeFirstPaint } from "@/lib/masonry/first-paint";
  * shape M10 keeps.
  */
 
-/** Only the read side; nothing here writes. */
-type IdStore = Pick<
-  DeviceStore<string>,
-  "subscribe" | "snapshot" | "serverSnapshot"
->;
-
 export const DeviceWall = ({
   store,
   label,
   empty,
   action,
 }: {
-  store: IdStore;
+  store: ReadableDeviceStore<string>;
   /** The list's accessible name. */
   label: string;
   /** What to say when there is nothing yet. */
@@ -55,11 +42,7 @@ export const DeviceWall = ({
   /** An optional control above the wall, e.g. Clear. */
   action?: React.ReactNode;
 }) => {
-  const live = useSyncExternalStore(
-    store.subscribe,
-    store.snapshot,
-    store.serverSnapshot,
-  );
+  const live = useDeviceList(store);
 
   /**
    * The ids as of arrival.
@@ -113,82 +96,34 @@ export const DeviceWall = ({
         ];
 
   /**
-   * The ids as one string, which the query is keyed on.
+   * The pins themselves, through the shared by-id client.
    *
-   * A primitive, because a key built from an array is a new identity every
-   * render and this one makes a request (`rerender-dependencies`).
+   * `usePinsByIds` carries what three reviews put there — chunked ids in
+   * parallel, no cursor, validation, a set-shaped query key — and M8b's board
+   * covers and board wall need all of it too, which is why it is a hook rather
+   * than a `useQuery` inline.
+   *
+   * **`resolve`, not `query.data`.** The hook sorts the ids for the request so
+   * that a re-ordered list is not a new cache key, which means the response is
+   * in *its* order and not this wall's. This version read `data` directly and
+   * happened to be right only because the request used to carry the ids in list
+   * order — the kind of agreement that holds until someone changes the other
+   * side.
    */
-  const key = ids === null ? null : ids.join(",");
-
-  /**
-   * Through TanStack Query and `fetchFeedPage`, not a hand-rolled `fetch`.
-   *
-   * The first version did roll its own, and a review found three faults that the
-   * shared path already had right:
-   *
-   * 1. **It asked for `size: ids.length`.** `schema.ts` caps `size` at
-   *    `MAX_PAGE_SIZE` and *rejects* anything larger rather than clamping, and
-   *    likes are deliberately uncapped — so the 51st like turned this page into
-   *    a 400 and a blank wall under a heading. Reproduced exactly: 50 likes gave
-   *    50 tiles, 51 gave none, silently. It now pages through the cursor like
-   *    every other feed.
-   * 2. **It cast the response** rather than checking it. `readPage` inside
-   *    `fetchFeedPage` validates every pin's `width`, `height`, `images` and
-   *    attribution precisely because those are what `computeFirstPaint` and
-   *    `Masonry` divide by — "a blank wall, a long way from the cause".
-   * 3. **A failed request was permanent.** The `catch` swallowed it, so the page
-   *    rendered nothing forever with no error and no retry — while the feed's
-   *    own policy (two retries, 300 ms doubling) and `FeedError` sat unused one
-   *    import away.
-   *
-   * **The ids are chunked, not just the page size**, which is the third fault —
-   * found by measuring the first fix rather than by reading it. Sending all N
-   * ids on every request while asking for fifty wastes the uplink and, worse,
-   * walks into a wall: at **528 likes the URL crosses Node's 16 KB header cap**
-   * and the request 431s, which is a 4xx, which `shouldRetryFeed` correctly
-   * treats as permanent — a Retry button that can never succeed, on a list
-   * deliberately left uncapped. Fifty ids per request keeps every URL at about
-   * 1.6 KB whatever N is, and the chunks go in parallel: measured at 207 likes,
-   * 24,405 → 5,001 bytes of request URLs and 15.9 → 9.3 ms locally, where on a
-   * real network it is one round of RTTs instead of five in series.
-   *
-   * No cursor is needed once the ids are chunked: a chunk asks for exactly as
-   * many pins as it names, so `getFeedPage` can never have more to give.
-   */
-  const pages = useQuery({
-    queryKey: feedKey({ kind: "ids", ids: ids ?? [] }),
-    enabled: key !== null && key !== "",
-    staleTime: Infinity,
-    retry: shouldRetryFeed,
-    retryDelay: (attempt) => RETRY_BASE_DELAY_MS * 2 ** attempt,
-    queryFn: async ({ signal }) => {
-      const wanted = (key ?? "").split(",");
-      const chunks: string[][] = [];
-      for (let at = 0; at < wanted.length; at += MAX_PAGE_SIZE) {
-        chunks.push(wanted.slice(at, at + MAX_PAGE_SIZE));
-      }
-
-      const pages = await Promise.all(
-        chunks.map((chunk) =>
-          fetchFeedPage(
-            feedPageUrl({ kind: "ids", ids: chunk }, null, chunk.length),
-            signal,
-          ),
-        ),
-      );
-
-      // Concatenated in chunk order, which is the reader's order: the service
-      // ranks `ids` by the position the caller gave, so each chunk is already
-      // internally ordered and the chunks were cut in sequence.
-      return pages.flatMap((page) => page.pins);
-    },
-  });
+  const { query, resolve } = usePinsByIds(ids);
 
   // "No ids" means "no pins", with nothing to ask anyone — derived rather than
   // fetched, which keeps the empty case out of the query's states entirely.
-  const pins = ids === null ? null : ids.length === 0 ? [] : pages.data;
+  const pins =
+    ids === null
+      ? null
+      : ids.length === 0
+        ? []
+        : query.data === undefined
+          ? undefined
+          : resolve(ids);
 
-  if (pages.isError) return <FeedError onRetry={() => void pages.refetch()} />;
+  if (query.isError) return <FeedError onRetry={() => void query.refetch()} />;
 
   // Not known yet: the device has not been read, or the pins have not arrived.
   // Rendering the empty state here would flash "nothing liked yet" at a reader
@@ -232,7 +167,7 @@ export const DeviceWall = ({
     <>
       <div className="flex items-center justify-between pb-4">
         <p className="text-sm text-muted-foreground">
-          {pins.length === 1 ? "1 photo" : `${pins.length} photos`}
+          {photoCount(pins.length)}
         </p>
         {action}
       </div>

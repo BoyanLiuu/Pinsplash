@@ -193,3 +193,50 @@ export const detailSizes = (pin: { width: number; height: number }): string => {
  * 1,080 px download for a 408 px image.
  */
 export const MAX_DETAIL_HEIGHT = "68vh";
+
+/**
+ * The widest a board card is drawn, in pixels (`impeccable/ux-20`).
+ *
+ * The grid is `repeat(auto-fill, minmax(BOARD_CARD_MIN, BOARD_CARD_MAX))`, so a
+ * card is somewhere between the two and `BOARD_COVER_SIZES` can promise the
+ * upper bound exactly — which is why the stretch is bounded at all. An unbounded
+ * `1fr` would make a card as wide as the page on a two-board device, and then no
+ * honest single number exists.
+ */
+export const BOARD_CARD_MIN = 240;
+export const BOARD_CARD_MAX = 320;
+/** The cover's own padding and the gap between its four cells, in pixels. */
+const COVER_INSET = 8;
+const COVER_GAP = 6;
+
+/**
+ * `sizes` for one cell of a board's four-up cover.
+ *
+ * A cover fills the card and holds a 2 × 2 grid, so a cell is half the card less
+ * its padding and gap. One number, no media queries, because the card's width is
+ * bounded on both sides — and it promises the **widest** cell, which is the safe
+ * direction: a slightly larger variant rather than a soft one, the same trade
+ * `TILE_SIZES` makes for the scrollbar.
+ */
+export const BOARD_COVER_SIZES = `${Math.ceil(
+  (BOARD_CARD_MAX - 2 * COVER_INSET - COVER_GAP) / 2,
+)}px`;
+
+/**
+ * `sizes` for one cell of the save popover's row thumbnail (`ux-18`).
+ *
+ * The thumbnail is 32 px square, so a cell is about 15 px — far below the
+ * narrowest rung either CDN serves, which means the browser picks the smallest
+ * one and nothing is wasted. Written out rather than reusing
+ * `BOARD_COVER_SIZES`, which promises 149 px: a five-fold over-promise is how
+ * the overlay came to download the wrong rung forty times per opening.
+ */
+export const BOARD_ROW_COVER_SIZES = "16px";
+
+/**
+ * `sizes` for the save popover's header thumbnail (`ux-18`).
+ *
+ * One 40 px square showing the photograph being filed. Like the row covers it
+ * sits below every rung either CDN serves, so the browser takes the smallest.
+ */
+export const SAVE_THUMB_SIZES = "40px";

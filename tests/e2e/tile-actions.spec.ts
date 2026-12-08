@@ -33,16 +33,27 @@ test("liking a tile does not navigate to the photo", async ({ page }) => {
   await expect(likeButton(page, pinId)).toHaveAttribute("aria-pressed", "true");
 });
 
-test("the like control is reachable and operable by keyboard", async ({
+test("both tile controls are reachable and operable by keyboard", async ({
   page,
 }) => {
   await gotoWall(page, WIDTH);
   const { pinId } = await tileInView(page);
+  const save = page.locator(`[data-pin-id="${pinId}"] .tile-save`);
   const like = likeButton(page, pinId);
 
-  // Focus the tile's link, then Tab once: the control is the next thing in the
-  // tile, and it is in the DOM whether or not a pointer has ever been near it.
+  /**
+   * **Two controls now, in this order**, which M8b changed deliberately: `ux-1`
+   * shows Save beside the heart, so Tab from the link reaches Save and the
+   * second Tab reaches the heart. Written out rather than tabbing until
+   * something is focused, because the *order* is the part a reader learns — and
+   * because the heart being last is what M6's trailing-edge intercept depends
+   * on (see the last test in this file).
+   *
+   * Both are in the DOM whether or not a pointer has ever been near the tile.
+   */
   await page.locator(`[data-pin-id="${pinId}"] .tile-link`).focus();
+  await page.keyboard.press("Tab");
+  await expect(save).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(like).toBeFocused();
 
@@ -105,9 +116,13 @@ test("Tab from the last mounted tile's link reaches that tile's own heart", asyn
   await tile.locator(".tile-link").focus();
   const before = await page.evaluate(() => Math.round(window.scrollY));
 
+  // Two presses, because a tile holds three focusables from M8b: the link, Save
+  // and the heart. The intercept must stay out of the way for both.
+  await page.keyboard.press("Tab");
+  await expect(tile.locator(".tile-save")).toBeFocused();
   await page.keyboard.press("Tab");
 
-  // Focus is on this tile's own control, and the feed has not moved.
+  // Focus is on this tile's own last control, and the feed has not moved.
   await expect(tile.locator(".tile-like")).toBeFocused();
   expect(
     await page.evaluate(() => Math.round(window.scrollY)),

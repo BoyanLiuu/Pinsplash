@@ -1,0 +1,162 @@
+"use client";
+
+import { Plus } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { BoardCover } from "@/components/board-cover";
+import { BoardFormDialog } from "@/components/board-form-dialog";
+import { FeedError } from "@/components/feed-status";
+import { TextPanel } from "@/components/text-panel";
+import { Button } from "@/components/ui/button";
+import type { Board } from "@/lib/collections/boards";
+import type { Pin } from "@/lib/feed/pin";
+import { boardsStore, createBoard } from "@/lib/collections/boards";
+import { useBoardCovers } from "@/lib/collections/use-board-covers";
+import { useDeviceList } from "@/lib/device/store";
+import { boardCount, photoCount, savedPhotoCount } from "@/lib/format/counts";
+import { BOARD_CARD_MAX, BOARD_CARD_MIN } from "@/lib/images/sizes";
+
+/**
+ * Every board on this device (`impeccable/ux-20`).
+ *
+ * **It fetches the covers for all boards in one request set, not one per
+ * board.** Six boards showing four images each is twenty-four ids, and the
+ * union of them deduplicates — the same photograph in three boards is fetched
+ * once. `usePinsByIds` then chunks that union at fifty per URL, so a device with
+ * forty boards makes four requests rather than forty.
+ */
+export const BoardsView = () => {
+  const boards = useDeviceList(boardsStore);
+
+  const [creating, setCreating] = useState(false);
+
+  /**
+   * The covers, through the hook the save popover also uses.
+   *
+   * One request set for every board on screen, keyed on the *set* of ids rather
+   * than their order — see `use-board-covers.ts` for both reasons.
+   */
+  const { coverFor, isError, refetch } = useBoardCovers(boards);
+
+  // Not known yet: the device has not been read. Rendering the empty state here
+  // would show "No boards yet" to a reader who has six.
+  if (boards === null) return null;
+
+  const saved = boards.reduce((total, board) => total + board.pinIds.length, 0);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-4 py-6">
+        <div>
+          <h1 className="text-2xl font-semibold">Your boards</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {boardCount(boards.length)}
+            {" · "}
+            {savedPhotoCount(saved)}
+          </p>
+        </div>
+        <Button onClick={() => setCreating(true)}>
+          <Plus />
+          New board
+        </Button>
+      </div>
+
+      {/* The covers failing is not the page failing: the names, counts and links
+          are all local, so the grid still works. The error row sits above it
+          with its own Retry rather than replacing everything. */}
+      {isError ? (
+        <div className="pb-4">
+          <FeedError onRetry={() => void refetch()} />
+        </div>
+      ) : null}
+
+      {boards.length === 0 ? (
+        <TextPanel>
+          <h2 className="text-lg font-semibold">No boards yet</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            A board is a group of photographs you arrange yourself. Save an
+            image from the feed to make your first one, or create an empty board
+            now. Boards are kept on this device only.
+          </p>
+          <div className="mt-4 flex items-center gap-3">
+            <Button asChild variant="link" className="px-0">
+              <Link href="/">Back to the feed</Link>
+            </Button>
+            <Button variant="outline" onClick={() => setCreating(true)}>
+              New board
+            </Button>
+          </div>
+        </TextPanel>
+      ) : (
+        <ul className="board-grid" style={BOARD_GRID_VARS}>
+          {boards.map((board) => (
+            <li key={board.id}>
+              <BoardCard board={board} pins={coverFor(board)} />
+            </li>
+          ))}
+          {/* The second affordance `ux-20` shows: a dashed slot in the grid
+              itself, where the reader's eye already is after reading the last
+              board. A `<li>` so the list's count stays truthful is wrong — it
+              is not a board — so it is outside the list semantics. */}
+          <li role="presentation">
+            <button
+              type="button"
+              className="board-new"
+              onClick={() => setCreating(true)}
+            >
+              <Plus aria-hidden />
+              New board
+            </button>
+          </li>
+        </ul>
+      )}
+
+      <BoardFormDialog
+        open={creating}
+        onOpenChange={setCreating}
+        title="New board"
+        submitLabel="Create board"
+        initial={EMPTY_BOARD}
+        // `createBoard` directly: the wrapper this had destructured the two
+        // fields and handed them straight back.
+        onSubmit={createBoard}
+      />
+    </>
+  );
+};
+
+/**
+ * The grid's two bounds, handed to CSS.
+ *
+ * **One source for numbers two files have to agree on.** `BOARD_COVER_SIZES`
+ * promises a cell width derived from `BOARD_CARD_MAX`, and the stylesheet used
+ * to repeat both numbers in its `minmax()` — so a change to the grid would have
+ * left the `sizes` promise quietly wrong, which is the one image bug that never
+ * shows on screen. `masonry.tsx` hands its layout to CSS the same way.
+ */
+const BOARD_GRID_VARS = {
+  "--board-card-min": `${BOARD_CARD_MIN}px`,
+  "--board-card-max": `${BOARD_CARD_MAX}px`,
+} as React.CSSProperties;
+
+/**
+ * Hoisted, because it is a non-primitive prop
+ * (`rerender-memo-with-default-value`).
+ *
+ * The first version of this comment justified it by an effect in
+ * `BoardFormDialog` keyed on these values — that effect is gone, replaced by
+ * letting the fields mount with the dialog's content. The hoist is still free
+ * and still right; the reason it gave was not, which a review caught.
+ */
+const EMPTY_BOARD = { name: "", description: "" };
+
+const BoardCard = ({ board, pins }: { board: Board; pins: readonly Pin[] }) => (
+  <Link href={`/boards/${board.id}`} className="board-card">
+    <BoardCover pins={pins} />
+    <span className="mt-3 block font-medium">{board.name}</span>
+    <span className="mt-0.5 block text-sm text-muted-foreground">
+      {photoCount(board.pinIds.length)}
+    </span>
+  </Link>
+);

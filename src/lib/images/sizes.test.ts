@@ -6,7 +6,14 @@ import {
   containerChrome,
 } from "@/lib/masonry/breakpoints";
 
-import { OVERLAY_TILE_SIZES, TILE_SIZES, detailSizes } from "./sizes";
+import {
+  BOARD_COVER_SIZES,
+  BOARD_ROW_COVER_SIZES,
+  OVERLAY_TILE_SIZES,
+  SAVE_THUMB_SIZES,
+  TILE_SIZES,
+  detailSizes,
+} from "./sizes";
 
 /**
  * `sizes` against the width a tile really gets.
@@ -99,6 +106,9 @@ describe("every sizes list this app emits", () => {
   const lists = {
     TILE_SIZES,
     OVERLAY_TILE_SIZES,
+    BOARD_COVER_SIZES,
+    BOARD_ROW_COVER_SIZES,
+    SAVE_THUMB_SIZES,
     "detailSizes(landscape)": detailSizes({ width: 3000, height: 2000 }),
     "detailSizes(portrait)": detailSizes({ width: 2441, height: 3254 }),
   };

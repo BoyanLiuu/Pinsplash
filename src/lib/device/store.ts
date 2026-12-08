@@ -1,3 +1,7 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
 /**
  * A list kept on the reader's own device, readable from React.
  *
@@ -188,3 +192,29 @@ export const createDeviceStore = <T>({
  */
 export const isStoredId = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= 200;
+
+/**
+ * A device store's read side.
+ *
+ * Named here because two components want only this much — `DeviceWall` is
+ * handed a store it must never write to — and `device-wall.tsx` had declared
+ * its own `Pick<…>` for it.
+ */
+export type ReadableDeviceStore<T> = Pick<
+  DeviceStore<T>,
+  "subscribe" | "snapshot" | "serverSnapshot"
+>;
+
+/**
+ * One device list, read from React.
+ *
+ * **The three arguments and the `null` rule, in one place.** Five components
+ * had written `useSyncExternalStore(store.subscribe, store.snapshot,
+ * store.serverSnapshot)` followed by their own paraphrase of why `null` is not
+ * `[]` — a review counted them. The contract is documented at the top of this
+ * module, so the hook belongs here too: `null` means "this device has not been
+ * read yet", and a caller that renders an empty state for it flashes "nothing
+ * saved" at a reader whose list is full.
+ */
+export const useDeviceList = <T>(store: ReadableDeviceStore<T>): T[] | null =>
+  useSyncExternalStore(store.subscribe, store.snapshot, store.serverSnapshot);
