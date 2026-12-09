@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import {
   VIEWED_KEY,
@@ -29,9 +30,33 @@ import {
 
 const WIDTH = 1200;
 
+/**
+ * Wait until the view has actually been written to this device.
+ *
+ * **Because `openOverlay` returns when the dialog is *visible*, and recording
+ * happens later** — in an effect, once the photograph's own data has resolved
+ * inside the panel. Pressing Escape on the next line can beat it, and then
+ * `/history` is empty and the failure reads as "the wall never rendered". It
+ * cost 1 run in 52 under parallel load. `recent-searches.spec.ts` solved the
+ * same race the same way: wait for the write, which is the thing the next
+ * assertion depends on rather than a proxy for it.
+ */
+const waitForViewed = (page: Page, pinId: string) =>
+  expect
+    .poll(
+      () =>
+        page.evaluate(
+          (key) => window.localStorage.getItem(key) ?? "",
+          VIEWED_KEY,
+        ),
+      { message: `"${pinId}" was never recorded as viewed` },
+    )
+    .toContain(pinId);
+
 test("opening a photo records it, once", async ({ page }) => {
   await gotoWall(page, WIDTH);
   const { pinId } = await openOverlay(page);
+  await waitForViewed(page, pinId);
   await page.keyboard.press("Escape");
 
   await page.goto("/history");
@@ -41,6 +66,7 @@ test("opening a photo records it, once", async ({ page }) => {
   // Open the same photo again — it must move, not multiply. The list answers
   // "what have I looked at", and three visits to one photo is one photo.
   await openPhotoPage(page, pinId);
+  await waitForViewed(page, pinId);
 
   await page.goto("/history");
   await waitForWall(page);
@@ -53,6 +79,7 @@ test("a photo opened by its own URL counts too", async ({ page }) => {
   // handler: a shared link, a new tab and the related wall all have no tile.
   await page.setViewportSize({ width: WIDTH, height: 900 });
   await openPhotoPage(page, "unsplash:fVqKjePcClo");
+  await waitForViewed(page, "unsplash:fVqKjePcClo");
 
   await page.goto("/history");
   await waitForWall(page);
@@ -65,6 +92,9 @@ test("the newest view comes first", async ({ page }) => {
   await page.setViewportSize({ width: WIDTH, height: 900 });
   for (const id of ["unsplash:fVqKjePcClo", "unsplash:ZCtQxBVodLU"]) {
     await openPhotoPage(page, id);
+    // Awaited per photo, or the order this test is about is the order the two
+    // writes happened to land in.
+    await waitForViewed(page, id);
   }
 
   await page.goto("/history");

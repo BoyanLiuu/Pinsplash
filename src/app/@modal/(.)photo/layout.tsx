@@ -1,5 +1,3 @@
-import { Suspense } from "react";
-
 import { PhotoOverlay } from "@/components/photo-overlay";
 
 /**
@@ -33,22 +31,14 @@ export default function PhotoOverlayLayout({
   children: React.ReactNode;
 }) {
   /**
-   * The boundary `cacheComponents` requires, and it is not avoidable here.
-   *
-   * `PhotoOverlay` asks the router which photograph is on screen, and under
-   * `cacheComponents` **`useSelectedLayoutSegment` counts as URL data exactly as
-   * `usePathname` does** — the build refuses either in a client component with no
-   * `Suspense` ancestor. A review predicted the segment hook would make this
-   * boundary unnecessary; the build says otherwise, and the error names the hook.
-   *
-   * It costs nothing: a prerendered shell has no overlay, and in the browser the
-   * segment is there on the first render, so `null` is never seen. What matters
-   * is that the boundary is in the layout, so it and the dialog inside it are
-   * created once for the visit rather than once per `[id]`.
+   * **No `Suspense` here, and that is the point.** The dialog used to be wrapped
+   * in one, because `PhotoOverlay` asked the router which photograph was showing
+   * and under `cacheComponents` that is URL data. The cost was invisible until
+   * the dev overlay reported it: with the boundary above `children`, the page
+   * segment was *dropped from rendering* during validation, so Next could not
+   * check that this route navigates instantly and would not have told us if it
+   * stopped. The read moved to the chevrons, which are a sibling of the content,
+   * and their boundary is inside `PhotoOverlay`.
    */
-  return (
-    <Suspense fallback={null}>
-      <PhotoOverlay>{children}</PhotoOverlay>
-    </Suspense>
-  );
+  return <PhotoOverlay>{children}</PhotoOverlay>;
 }

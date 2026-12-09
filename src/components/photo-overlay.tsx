@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
+import { Suspense, useEffect, useRef } from "react";
 
 import { FEED_WALL } from "@/components/masonry";
 import { PhotoNav } from "@/components/photo-nav";
-import { photoHref } from "@/lib/feed/photo-href";
+import { photoIdFromPath } from "@/lib/feed/photo-href";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 /**
@@ -33,24 +34,27 @@ export const PhotoOverlay = ({ children }: { children: React.ReactNode }) => {
   const router = useRouter();
 
   /**
-   * The pin on screen, from the router rather than from the URL.
+   * The photograph the dialog is showing, kept for the handlers rather than
+   * read during render.
    *
-   * **Because this component lives in a layout, above the part that changes.**
-   * Stepping prev/next used to unmount the whole dialog and mount a new one, and
-   * a layout cannot be handed the id as a prop without awaiting `params` — which
-   * under `cacheComponents` makes the layout dynamic and needs a `Suspense`
-   * above the dialog, which is the remount problem again one level up.
+   * **Because reading it here put `children` inside a `Suspense` boundary**, and
+   * Next said so: under `cacheComponents` the segment hook is URL data, so this
+   * component suspended, so the fallback replaced the page segment — and the dev
+   * overlay reported "could not validate that a segment in your UI has instant
+   * navigation. This segment was dropped from rendering." Which was true: the
+   * only thing that needed the id *while rendering* was the pair of chevrons, and
+   * they are a sibling of the content, not its wrapper.
    *
-   * `useSelectedLayoutSegment` is the right question: this layout sits directly
-   * above `[id]`, so the selected segment *is* the id. An intermediate version
-   * parsed `usePathname()` instead — which hardcoded the `/photo/` shape in a
-   * component (`photo-href.ts` exists so exactly three places agree on it), was
-   * URL data and so needed its own `Suspense`, and would have read
-   * `/photo/x/edit` as the id `x/edit` the day a sub-route appeared. A review
-   * caught all three.
+   * A ref and not state because nothing renders it: `close` and `focusTile` are
+   * event handlers. Written by `OverlayNav` below, which is the piece that does
+   * ask the router — inside its own boundary, where suspending costs nothing.
+   *
+   * `focusTile` cannot read the path instead, which was the first thing I tried:
+   * by the time Radix runs `onCloseAutoFocus`, `router.back()` has already been
+   * called and the URL may or may not have moved yet. The ref is the photograph
+   * that *was* open, which is the one whose tile should get focus back.
    */
-  const segment = useSelectedLayoutSegment();
-  const pinId = decodeURIComponent(segment ?? "");
+  const openPinRef = useRef<string | null>(null);
 
   /**
    * Close once per opening, without keeping a flag.
@@ -71,7 +75,10 @@ export const PhotoOverlay = ({ children }: { children: React.ReactNode }) => {
    * the flag got wrong.
    */
   const close = () => {
-    if (window.location.pathname !== photoHref(pinId)) return;
+    // "Is the overlay still open", asked of the URL rather than of a flag — and
+    // it needs only *whether* a photograph is showing, not which one, so the
+    // path answers it on its own.
+    if (photoIdFromPath(window.location.pathname) === null) return;
     router.back();
   };
 
@@ -105,9 +112,13 @@ export const PhotoOverlay = ({ children }: { children: React.ReactNode }) => {
     // `.tile-link` by class, which is the name this project owns — `helpers/
     // wall.ts` makes the same point: an overlay may well put another anchor in
     // a tile.
-    const tiles = document.querySelectorAll<HTMLElement>(
-      `[data-pin-id="${CSS.escape(pinId)}"] .tile-link`,
-    );
+    const pinId = openPinRef.current;
+    const tiles =
+      pinId === null
+        ? []
+        : document.querySelectorAll<HTMLElement>(
+            `[data-pin-id="${CSS.escape(pinId)}"] .tile-link`,
+          );
     for (const tile of tiles) {
       if (focused(tile)) return true;
     }
@@ -204,7 +215,13 @@ export const PhotoOverlay = ({ children }: { children: React.ReactNode }) => {
             only arrangement that gets both things we need: not clipped by the
             panel's overflow, and inside Radix's focus scope so Tab reaches it
             and the modal does not `aria-hidden` it. */}
-        <PhotoNav pinId={pinId} />
+        {/* **Beside the content, inside its own boundary.** This is the only
+            part of the overlay that needs to know which photograph is on screen
+            while rendering, and asking the router is URL data — so the boundary
+            goes here, around the chevrons, and never around `children`. */}
+        <Suspense fallback={null}>
+          <OverlayNav openPinRef={openPinRef} />
+        </Suspense>
 
         {/* The scrolling panel. It carries the horizontal padding, because
             `PhotoDetail` has none of its own — on the cold page `AppShell`'s
@@ -214,4 +231,32 @@ export const PhotoOverlay = ({ children }: { children: React.ReactNode }) => {
       </DialogContent>
     </Dialog>
   );
+};
+
+/**
+ * The chevrons, and the one place that asks which photograph is showing.
+ *
+ * `useSelectedLayoutSegment` is the right question: this sits under
+ * `@modal/(.)photo/layout.tsx`, directly above `[id]`, so the selected segment
+ * *is* the id. An earlier version parsed `usePathname()`, which hardcoded the
+ * `/photo/` shape in a component (`photo-href.ts` exists so that exactly one
+ * module knows it) and would have read `/photo/x/edit` as the id `x/edit` the
+ * day a sub-route appeared.
+ *
+ * It also records the id for the overlay's handlers, because they run after the
+ * URL has started moving.
+ */
+const OverlayNav = ({
+  openPinRef,
+}: {
+  openPinRef: React.RefObject<string | null>;
+}) => {
+  const segment = useSelectedLayoutSegment();
+  const pinId = decodeURIComponent(segment ?? "");
+
+  useEffect(() => {
+    openPinRef.current = pinId;
+  }, [openPinRef, pinId]);
+
+  return <PhotoNav pinId={pinId} />;
 };

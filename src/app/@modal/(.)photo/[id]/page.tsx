@@ -129,3 +129,29 @@ const OverlayName = ({ title }: { title: string }) => (
     </DialogDescription>
   </>
 );
+
+/**
+ * Instant-navigation validation is off for this segment, because it cannot pass.
+ *
+ * **Next is right and there is nothing to fix.** The dev overlay reports this
+ * page "dropped from rendering", and the prerendered HTML for the route confirms
+ * it — 1,783 bytes with no `role="dialog"`, no `.photo-nav` and no skeleton in
+ * it. The cause is where the dialog lives: `@modal/(.)photo/layout.tsx` wraps
+ * these children in `DialogContent`, shadcn wraps *that* in
+ * `DialogPrimitive.Portal`, and **a React portal renders nothing on the
+ * server** — so this segment can never appear in that layout's server output.
+ * The dialog has to live in a layout, or stepping prev/next remounts it (three
+ * placements were measured; the journal has the frame counts).
+ *
+ * The alternative is rendering the dialog inline instead of portalling it, which
+ * moves the overlay's DOM against a sticky header and three placements' worth of
+ * hard-won geometry — a real risk taken for a dev-time badge (Boyan, 9 December
+ * 2026).
+ *
+ * What is given up is the *check*, so the property it checks is measured by hand
+ * and written down instead: stepping holds one dialog node for the whole visit,
+ * 0 blank frames and no opacity dip across three steps.
+ * `photo-navigation.spec.ts` asserts the node's identity and that exactly one
+ * dialog exists — if that spec fails, this is the paragraph to come back to.
+ */
+export const instant = false;
