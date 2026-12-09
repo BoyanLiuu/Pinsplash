@@ -28,12 +28,12 @@ import {
 /** Six rows, three of them under `coast`, with ranks that interleave. */
 const seed = async (client: Parameters<typeof insertPhoto>[0]) => {
   const rows = [
-    { id: "unsplash:a", feed_rank: -10, tags: ["water", "sea"] },
-    { id: "unsplash:b", feed_rank: -9, tags: ["cities"] },
-    { id: "unsplash:c", feed_rank: -8, tags: ["water", "religion"] },
-    { id: "unsplash:d", feed_rank: -7, tags: ["landscapes"] },
-    { id: "unsplash:e", feed_rank: -6, tags: ["water"] },
-    { id: "unsplash:f", feed_rank: -5, tags: ["vessels"] },
+    { id: "aic:a", feed_rank: -10, tags: ["water", "sea"] },
+    { id: "aic:b", feed_rank: -9, tags: ["cities"] },
+    { id: "aic:c", feed_rank: -8, tags: ["water", "religion"] },
+    { id: "aic:d", feed_rank: -7, tags: ["landscapes"] },
+    { id: "aic:e", feed_rank: -6, tags: ["water"] },
+    { id: "aic:f", feed_rank: -5, tags: ["vessels"] },
   ];
   for (const row of rows) await insertPhoto(client, validPhoto(row));
 };
@@ -48,11 +48,7 @@ describe.skipIf(!dbTestsEnabled)("tags containment and paging", () => {
         `${COAST} AND feed_rank < 0 ORDER BY feed_rank`,
         ["water"],
       );
-      expect(rows.map((r) => r.id)).toEqual([
-        "unsplash:a",
-        "unsplash:c",
-        "unsplash:e",
-      ]);
+      expect(rows.map((r) => r.id)).toEqual(["aic:a", "aic:c", "aic:e"]);
     });
   });
 
@@ -83,17 +79,17 @@ describe.skipIf(!dbTestsEnabled)("tags containment and paging", () => {
       };
 
       const first = await page(null, null);
-      expect(first.map((r) => r.id)).toEqual(["unsplash:a", "unsplash:c"]);
+      expect(first.map((r) => r.id)).toEqual(["aic:a", "aic:c"]);
 
       const last = first.at(-1)!;
       const second = await page(last.feed_rank, last.id);
-      expect(second.map((r) => r.id)).toEqual(["unsplash:e"]);
+      expect(second.map((r) => r.id)).toEqual(["aic:e"]);
 
       // Every match, exactly once, across both pages.
       expect([...first, ...second].map((r) => r.id).sort()).toEqual([
-        "unsplash:a",
-        "unsplash:c",
-        "unsplash:e",
+        "aic:a",
+        "aic:c",
+        "aic:e",
       ]);
     });
   });

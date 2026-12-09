@@ -2,7 +2,6 @@ import type { ImageSet, PhotoRow, Pin } from "@/lib/feed/pin";
 
 import {
   AIC_IIIF_WIDTHS,
-  LADDER_WIDTHS,
   laddersUpTo,
   variantHeight,
   widthKey,
@@ -22,7 +21,7 @@ import {
  */
 
 /**
- * The two hosts a pin's image bytes can come from.
+ * The one host a pin's image bytes come from.
  *
  * Exported because this module calls itself "the ONE module that knows where a
  * pin's image bytes live", and the browser specs have to assert which origins a
@@ -30,8 +29,11 @@ import {
  * own CDN — a change to one branch of one function, which is this module's whole
  * reason for existing — those copies would have failed, inside the image path,
  * pointing at the image path, for a change that was meant to be one branch.
+ *
+ * **`UNSPLASH_ORIGIN` went with the pivot** (9 December 2026): nothing in the
+ * library is Unsplash's any more, so an exported constant naming their CDN was
+ * a host no page can talk to.
  */
-export const UNSPLASH_ORIGIN = "https://images.unsplash.com";
 export const AIC_ORIGIN = "https://www.artic.edu";
 
 /**
@@ -60,23 +62,6 @@ const imageSet = (
 };
 
 /**
- * Unsplash's CDN, which builds any width on request from the URL's parameters.
- *
- * `auto=format` lets their CDN answer AVIF or WebP from the browser's `Accept`
- * header, which is why an Unsplash pin needs no `avifImages`. `fit=max` scales
- * down without cropping, so the variant keeps the native aspect ratio the
- * masonry layout has already reserved a box for.
- */
-const unsplashUrl = (baseUrl: string, width: number): string => {
-  const url = new URL(baseUrl);
-  url.searchParams.set("w", String(width));
-  url.searchParams.set("auto", "format");
-  url.searchParams.set("fit", "max");
-  url.searchParams.set("q", "80");
-  return url.toString();
-};
-
-/**
  * The Art Institute of Chicago's IIIF image server, which also builds images
  * from the URL — `/full/843,/0/default.jpg` is "the whole image, 843 px wide".
  *
@@ -95,22 +80,18 @@ const aicIiifUrl = (imageId: string, width: number): string =>
  * layout places, reserves space for, and can never fill, and the schema's
  * `CHECK` constraint exists to make it impossible (Appendix D.1). If one gets
  * here, the fixture or the ingest is wrong and it should be loud.
+ *
+ * **There is deliberately no `upload` branch yet, and M11a must add one.** The
+ * migration's `photos_source_shape` already permits `source = 'upload'` with no
+ * `aic_image_id`, and such a row addresses its bytes by `cdn_key` alone — so the
+ * first stored upload reaches the `throw` below and takes down every feed page
+ * it appears on. Nothing writes one today (uploads live in the session until
+ * M11a, `lib/uploads/session.ts`), which is the only reason this is a note
+ * rather than a bug.
  */
 export const resolveImages = (
   row: PhotoRow,
 ): Pick<Pin, "images" | "avifImages"> => {
-  if (row.source === "unsplash") {
-    if (!row.unsplashBaseUrl) {
-      throw new Error(`Unsplash row ${row.id} has no unsplashBaseUrl`);
-    }
-    const baseUrl = row.unsplashBaseUrl;
-    return {
-      images: imageSet(row, LADDER_WIDTHS, (width) =>
-        unsplashUrl(baseUrl, width),
-      ),
-    };
-  }
-
   if (!row.aicImageId) {
     throw new Error(`Artwork row ${row.id} has no aicImageId`);
   }

@@ -223,20 +223,25 @@ export const pinSchema = z.object({
   tags: z.array(z.string().min(1)).readonly(),
   images: imageSetSchema,
   avifImages: imageSetSchema.optional(),
+  /**
+   * The museum label's three facts, nullable because an anonymous fragment may
+   * carry none of them and an upload carries none until M11a.
+   *
+   * Free strings on purpose: `dateDisplay` is "1884–86" as often as "1888", and
+   * `physicalDimensions` is the museum's own two-unit string. Parsing either
+   * would throw away what it says.
+   */
+  dateDisplay: z.string().nullable(),
+  medium: z.string().nullable(),
+  physicalDimensions: z.string().nullable(),
   attribution: z.object({
     label: z.string().min(1),
     creator: z.string().nullable(),
     creatorUrl: z.string().url().nullable(),
     url: z.string().url(),
-    // Null for every row until M10 collects it. A URL, not a free string: it is
-    // fetched, so a malformed one would be a request to nowhere.
-    // The same three states as `Attribution["download"]`, so a pin that crossed
-    // the wire and one built in the browser are the same object.
-    download: z.discriminatedUnion("kind", [
-      z.object({ kind: z.literal("direct") }),
-      z.object({ kind: z.literal("trigger"), url: z.string().url() }),
-      z.object({ kind: z.literal("unavailable") }),
-    ]),
+    // **No `download` capability** (9 December 2026): it was three states for
+    // Unsplash's notify-on-download obligation, and a public-domain library owes
+    // nobody a notification. See `Attribution` in `pin.ts`.
   }),
 });
 

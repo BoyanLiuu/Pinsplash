@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { boxesByHref, gotoWall, waitForWall } from "./helpers/wall";
+import {
+  boxesByHref,
+  gotoWall,
+  resultCount,
+  waitForWall,
+} from "./helpers/wall";
 
 /**
  * A search is its URL, and nothing else (ARCHITECTURE §3).
@@ -17,11 +22,10 @@ import { boxesByHref, gotoWall, waitForWall } from "./helpers/wall";
 const WIDTH = 1200;
 // **Chosen against the real library, not by taste.** This was
 // `q=sea&orientation=landscape&color=teal`, which matched 23 photographs and
-// matches 0 artworks — teal holds 2 rows in a collection of oil and paper, so
-// the wall never appeared and three specs timed out waiting for a tile.
-// Measured: `water` + landscape + black-and-white is 23 rows.
-const FILTERED =
-  "/search?q=water&orientation=landscape&color=black_and_white";
+// matches 0 artworks — teal holds 19 rows of 2,582 in a collection of oil and
+// paper, so the wall never appeared and three specs timed out waiting for a
+// tile. Measured at M10: `water` + landscape + black-and-white is 86 rows.
+const FILTERED = "/search?q=water&orientation=landscape&color=black_and_white";
 
 test("a filtered search opened cold renders the identical grid", async ({
   page,
@@ -52,14 +56,21 @@ test("the filters are applied, not merely displayed", async ({ page }) => {
   // **The same query as `FILTERED`, unfiltered**, or the comparison is between
   // two different searches: the baseline was `q=sea` (7 rows) against a filtered
   // `q=water` (23), so "filtered < unfiltered" failed on arithmetic rather than
-  // on a dropped filter. Measured: `water` is 53 rows, 23 of them landscape and
-  // black-and-white.
+  // on a dropped filter.
+  //
+  // **Compared by the heading's count, not by mounted tiles** (9 December 2026).
+  // Counting tiles compares windows: the wall mounts about forty whatever the
+  // feed holds, so against the 2,582-artwork library this read 28 tiles for the
+  // *filtered* search and 20 for the unfiltered one — the filter working,
+  // reported as the filter being dropped. Measured at M10: `water` is 355
+  // artworks, 86 of them landscape and black-and-white.
   await gotoWall(page, WIDTH, { path: "/search?q=water" });
-  const unfiltered = (await boxesByHref(page)).size;
+  const unfiltered = await resultCount(page);
 
   await gotoWall(page, WIDTH, { path: FILTERED });
-  const filtered = (await boxesByHref(page)).size;
+  const filtered = await resultCount(page);
 
+  expect(filtered).toBeGreaterThan(0);
   expect(filtered).toBeLessThan(unfiltered);
   // And the bar says what was applied, so the heading and the results agree.
   await expect(

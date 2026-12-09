@@ -48,9 +48,11 @@ datasource db {
 model Photo {
   id String @id
 
-  /// `unsplash`, `aic` or `upload`. A `CHECK` in the migration ties this to the
-  /// columns that must and must not be set, so an `aic` row cannot carry an
-  /// Unsplash hotlink base.
+  /// `aic` or `upload`. A `CHECK` in the migration ties this to the columns that
+  /// must and must not be set.
+  ///
+  /// **`unsplash` is gone** (9 December 2026): the library is the museum's public
+  /// domain, so there is no third source and no hotlink base to guard against.
   ///
   /// **Nothing above the service layer may read this** (Appendix A.1): a tile
   /// learns where its image came from only through its attribution, and
@@ -76,10 +78,7 @@ model Photo {
   creatorUrl  String? @map("creator_url")
   sourceUrl   String  @map("source_url")
 
-  /// Unsplash only — the hotlink base the `srcset` is built from.
-  unsplashBaseUrl String? @map("unsplash_base_url")
-
-  /// The museum's IIIF identifier, artworks only.
+  /// The museum's IIIF identifier. Null for an upload.
   aicImageId String? @map("aic_image_id")
 
   /// Set once every variant exists in R2 (M12). Null sends an artwork to the
@@ -113,25 +112,19 @@ model Photo {
   views     Int @default(0)
   downloads Int @default(0)
 
-  /// Unsplash's `links.download_location`, which their terms require us to call
-  /// on every download of one of their photographs. Null for artworks and
-  /// uploads, which owe nobody a notification — `feed-service.ts` turns the
-  /// pair of facts into the `download` capability a component may read.
-  downloadTriggerUrl String? @map("download_trigger_url")
-
-  /// EXIF, all nullable because **absence is the common case**: a PNG carries
-  /// none at all, so every screenshot has none, and chat apps strip it from real
-  /// photographs. `camera` is the source's ready-made display string rather than
-  /// make and model to join.
+  /// The museum label: when the work was made, what it is made of, how big it is.
   ///
-  /// No coordinates column: §4's rule is extract, then strip, with GPS opt-in
-  /// only — and opting in writes the text `location`, not a point.
-  camera   String?
-  lens     String?
-  exposure String?
-  aperture String?
-  iso      Int?
-  location String?
+  /// **These replaced the EXIF columns** (9 December 2026). Camera, lens,
+  /// exposure, aperture, ISO and a text location were written for photographs; a
+  /// painting has none of them, and `download_trigger_url` went at the same time
+  /// because a public-domain library owes nobody a notification.
+  ///
+  /// Text, not numbers or a date: the museum's own strings say more than a parse
+  /// would keep — "1880s" and "c. 1500/10" are real values, and
+  /// `physical_dimensions` carries two unit systems and sometimes the frame.
+  dateDisplay        String? @map("date_display")
+  medium             String?
+  physicalDimensions String? @map("physical_dimensions")
 
   /// Null for the two ingested sources, set for an upload.
   ///

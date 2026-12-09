@@ -1,16 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// 3031 = project 31, not the shared default. Port 3000 is routinely occupied by
-// another app in this workspace, and reusing a server on a shared port silently
-// runs the whole suite against whatever answered.
-const PORT = 3031;
-
-// `localhost`, NOT `127.0.0.1`. `next start -H localhost` binds whatever
-// `localhost` resolves to, which on macOS is `::1` first — so a config pointed at
-// `127.0.0.1` waits for a server that is listening on the other loopback address
-// and fails with "Timed out waiting 240000ms from config.webServer", which reads
-// like a slow build rather than a wrong address.
-const ORIGIN = `http://localhost:${PORT}`;
+// The port and the origin live in `tests/e2e/helpers/origin.ts`, with the
+// reasoning for both, because the helpers read the running server now too.
+import { ORIGIN } from "./tests/e2e/helpers/origin";
 
 export default defineConfig({
   testDir: "./tests/e2e",

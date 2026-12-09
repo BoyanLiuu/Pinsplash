@@ -9,23 +9,19 @@ import { rungs } from "@/lib/images/srcset";
 /**
  * Download the image, at the largest size that exists (`ux-8`, in part).
  *
- * **The obligation comes first, because it is the only part with a consequence
- * outside this app.** Unsplash's terms require a call to their download
- * endpoint on *every* download of one of their photographs. This component
- * never asks where the image came from — it reads
- * `attribution.download`, which the service computes from the row's source and
- * its endpoint, and pings whatever that says to ping. Appendix A.1's rule that
- * provenance is invisible above the service layer, applied to a write.
+ * **It downloads every image, which is new** (9 December 2026). There used to be
+ * an obligation in the way: Unsplash's terms require pinging their download
+ * endpoint on *every* download of their photographs, the fixture had no endpoint
+ * to ping, and so most of the library answered a press with an explanation
+ * instead of a file. The artwork library is public domain and an upload is the
+ * reader's own, so nobody is owed a notification and there is nothing to refuse.
  *
- * An earlier version decided it here, first from the credit's display label and
- * then from the id's `unsplash:` prefix. Both were the same mistake: a component
- * inferring provenance, with the failure mode that the required ping stops
- * happening and every test stays green.
- *
- * **It is null across the whole fixture**, because the ingest never collected
- * it. So today an Unsplash photograph cannot be downloaded from here and says
- * why, which is the compliant failure rather than the convenient one. M10
- * populates it and the control starts working with no change here.
+ * The three-state capability that expressed all that — `direct | trigger |
+ * unavailable` on the attribution — is gone rather than hard-coded, along with
+ * the service function that computed it and this component's `aria-disabled`
+ * branch. A state with one value is not a state. Appendix A.1 still holds: this
+ * component cannot tell where its image came from, and now has no reason to
+ * ask.
  *
  * Not yet the size *menu* `ux-8` draws — that is M10b, with the download
  * counter it increments. This is the control in its final place, downloading
@@ -69,29 +65,11 @@ export const DownloadButton = ({
    */
   const [failed, setFailed] = useState(false);
 
-  const capability = pin.attribution.download;
-  const allowed = capability.kind !== "unavailable";
-
   const download = async () => {
-    if (!allowed || busy.current) return;
+    if (busy.current) return;
     busy.current = true;
     setFailed(false);
     try {
-      if (capability.kind === "trigger") {
-        /**
-         * **Before the file, and awaited.** The terms are about telling them a
-         * download happened, so a failure here means we do not download.
-         *
-         * Serial on purpose, and it costs a round trip: a review pointed out
-         * that `Promise.all` would reject before the blob was ever saved, which
-         * is true — but it would also have spent the image's bytes on a download
-         * we then refuse. The notification is the cheap request; the photograph
-         * is the expensive one. Paying in latency rather than in bandwidth we
-         * had no right to spend is the trade we want.
-         */
-        await fetch(capability.url, { method: "GET", mode: "cors" });
-      }
-
       const largest = rungs(pin.images).at(-1);
       if (largest === undefined) return;
 
@@ -135,16 +113,7 @@ export const DownloadButton = ({
       // Named after the image: forty controls called "Download" are forty
       // identical rows in a screen reader's element list.
       aria-label={`Download “${pin.altText}”`}
-      // `aria-disabled`, not `disabled`, so the reason stays reachable and
-      // readable — the same choice the save popover makes for a saved board.
-      aria-disabled={!allowed}
-      title={
-        allowed
-          ? failed
-            ? "That download did not finish. Try again."
-            : undefined
-          : "This photograph's source has to be told about each download, and that endpoint arrives with the database (M10)."
-      }
+      title={failed ? "That download did not finish. Try again." : undefined}
       onClick={() => void download()}
     >
       <Download aria-hidden className="size-4" />

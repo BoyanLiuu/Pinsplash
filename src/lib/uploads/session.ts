@@ -133,15 +133,17 @@ export const uploadToPin = ({
       url: measured.url,
     },
   },
+  // The museum label's facts, which an upload has none of until M11a offers the
+  // four optional fields Boyan asked for (artist, date, medium, dimensions).
+  // Null rather than "" so `Fact` omits the rows entirely.
+  dateDisplay: null,
+  medium: null,
+  physicalDimensions: null,
   attribution: {
     // "You" rather than a name: there are no accounts yet, so a name would be
     // invented. The service milestone replaces this with the uploader's.
     label: "You",
     creator: null,
-    // An upload is ours to serve, so there is no third party to notify when
-    // someone downloads it.
-    // The reader's own file: nobody to notify, nothing to wait for.
-    download: { kind: "direct" },
     creatorUrl: null,
     // Its own page, because there is no page on anyone else's site to point
     // at — through `photoHref`, which owns the encoding decision.

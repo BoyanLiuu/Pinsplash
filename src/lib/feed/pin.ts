@@ -1,7 +1,14 @@
 import type { ColorBucket } from "@/lib/search/colors";
 
-/** Which library an image came from. Only `resolve-images.ts` may branch on it. */
-export type Source = "unsplash" | "aic";
+/**
+ * Which library an image came from. Only `resolve-images.ts` may branch on it.
+ *
+ * **`unsplash` is gone and `upload` is named** (9 December 2026). The migration
+ * replaced `photos_source_shape` with the same two values, so a union that
+ * listed a retired source and omitted the one the schema permits meant an upload
+ * row arriving at `rowOf`'s cast was silently mistyped.
+ */
+export type Source = "aic" | "upload";
 
 export const ORIENTATIONS = ["landscape", "portrait", "squarish"] as const;
 
@@ -38,44 +45,34 @@ export type ImageVariant = { width: number; height: number; url: string };
 export type ImageSet = Record<string, ImageVariant>;
 
 export type Attribution = {
-  /** Who to credit: `Unsplash`, or the museum. */
+  /** Who to credit — the museum, or the reader for an upload. */
   label: string;
   /** The photographer or the artist, when the source names one. */
   creator: string | null;
   /**
-   * The creator's own page, where the source has one — Unsplash gives every
-   * photographer a profile. The museum's API does not return an artist page, so
-   * this is null for every artwork and the artist is rendered as plain text.
-   * Deliberately NOT falling back to `url`: a link labelled with a person's name
-   * that opens a painting is a worse answer than no link.
+   * The creator's own page, where the source has one. The museum gives an
+   * `artist_id`, so this is `artic.edu/artists/<id>` for a work with a named
+   * artist and null otherwise — an anonymous Roman bust has no page, and the
+   * artist is then rendered as plain text. Deliberately NOT falling back to
+   * `url`: a link labelled with a person's name that opens a painting is a
+   * worse answer than no link.
    */
   creatorUrl: string | null;
   /** The image's page on the source's site. */
   url: string;
   /**
-   * Whether this image may be downloaded, and what we owe the source if it is.
+   * **There is no download capability field, and that is the artwork pivot
+   * paying out** (9 December 2026). It was a three-state
+   * `direct | trigger | unavailable`, because Unsplash's terms require pinging
+   * their endpoint on every download of their photographs and the fixture had
+   * no endpoint to ping — so most of the library could not be downloaded at
+   * all, and the component had to be told which rows those were.
    *
-   * **Three states, because a URL plus `null` was only two.** This was
-   * `downloadTriggerUrl: string | null`, and `null` meant two different things —
-   * "nobody to notify" (an upload, a public-domain artwork) and "someone we must
-   * notify and cannot yet" (an Unsplash photograph before M10 collects the
-   * endpoint). The component was left to tell them apart, and the way it did
-   * that was to read the `unsplash:` prefix off the id: provenance inferred
-   * above the service layer, which is the one thing the note below this type
-   * forbids. A review caught it.
-   *
-   * Unsplash's terms require a call to `links.download_location` on *every*
-   * download of one of their photographs, so `trigger` is an obligation rather
-   * than a feature. `unavailable` is every Unsplash row in the fixture today —
-   * the ingest never collected the endpoint, so those photographs cannot be
-   * downloaded from here, which is the compliant failure rather than the
-   * convenient one. **M10 populates it before deploy** and this field flips to
-   * `trigger` with no change above the service.
+   * Every row is public domain or the reader's own upload now. Nobody is owed a
+   * notification, so the field, the service function that computed it and the
+   * disabled state in the button are all gone rather than hard-coded to
+   * `direct`. A state with one value is not a state.
    */
-  download:
-    | { kind: "direct" }
-    | { kind: "trigger"; url: string }
-    | { kind: "unavailable" };
 };
 
 /**
@@ -118,10 +115,14 @@ export type Pin = {
   images: ImageSet;
   /**
    * AVIF, present only on pins our own CDN holds — the only ones with a separate
-   * AVIF file. An Unsplash pin's URLs let Unsplash's CDN choose the format
-   * instead (ARCHITECTURE §6.4).
+   * AVIF file. Until M12 publishes variants to R2, an artwork's URLs point at
+   * the museum's IIIF server, which serves JPEG only (ARCHITECTURE §6.4).
    */
   avifImages?: ImageSet;
+  /** The museum label's facts, for the detail view. See `PhotoRow`. */
+  dateDisplay: string | null;
+  medium: string | null;
+  physicalDimensions: string | null;
   attribution: Attribution;
 };
 
@@ -148,18 +149,33 @@ export type PhotoRow = {
   creatorName: string | null;
   creatorUrl: string | null;
   sourceUrl: string;
-  /** `unsplash` rows only: the hotlink base, with no query string. */
-  unsplashBaseUrl: string | null;
-  /** `aic` rows only: the IIIF identifier. */
+  /** The IIIF identifier, for an ingested artwork. Null for an upload. */
   aicImageId: string | null;
-  /** `aic` rows only, and null until the publish script has uploaded every variant. */
+  /** Null until the publish script has uploaded every variant (M12). */
   cdnKey: string | null;
   orientation: Orientation;
   colorBucket: ColorBucket;
   /** Every tag, including the topic slugs the row was ingested under. */
   tags: readonly string[];
-  /** Unsplash rows only, and null until M10 collects it. See `Attribution`. */
-  downloadTriggerUrl?: string | null;
+  /**
+   * The three facts a museum label carries, all nullable.
+   *
+   * **These replaced the EXIF columns** (9 December 2026). Camera, lens,
+   * exposure, aperture and ISO were written for photographs; a painting has
+   * none of them, and a reader looking at one wants to know when it was made,
+   * what it is made of and how big it is. Boyan asked for exactly these
+   * alongside the artist, which `creatorName` already holds.
+   *
+   * Strings rather than numbers because the museum's are display strings and
+   * mean more than a parse would keep: `dateDisplay` is "1888" but also "1880s"
+   * and "c. 1500/10", and `physicalDimensions` is "94.3 × 53.6 cm (37 1/8 ×
+   * 21 1/8 in.)" — two unit systems, sometimes with a frame measured
+   * separately. An upload's reader types them by hand (M11a), which is the
+   * other reason not to pretend they are structured.
+   */
+  dateDisplay: string | null;
+  medium: string | null;
+  physicalDimensions: string | null;
   /** Unique. The fixed order of the All and topic feeds. */
   feedRank: number;
 };

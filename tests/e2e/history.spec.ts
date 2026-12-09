@@ -37,7 +37,12 @@ const WIDTH = 1200;
  *
  * The hand-written pair were Unsplash ids and died with the pivot to museum-only
  * — three tests timed out waiting for a photograph that is not in the library.
- * Taking them from `FIXTURE_PINS` means the next re-seed cannot break them.
+ * Taking them from `FIXTURE_PINS` keeps them out of this file as literals. It
+ * does rest on one thing since M10, worth naming: the fixture and the database
+ * are gathered by the same code from the same subject queries, so the fixture's
+ * rows are a subset of the ingest's. If that ever stops being true these specs
+ * fail loudly — "the upload did not reach the feed", a tile that is not there —
+ * rather than passing on the wrong data.
  */
 const [FIRST_PIN, SECOND_PIN] = FIXTURE_PINS.map((row) => row.id);
 

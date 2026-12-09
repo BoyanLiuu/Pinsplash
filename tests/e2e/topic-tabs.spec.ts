@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { FIXTURE_PINS } from "@/lib/fixtures/pins";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/page-limits";
 import { TOPICS } from "@/lib/feed/topics";
 
 import {
   appendToEnd,
   feedEnd,
+  feedIds,
+  feedTotal,
   gotoWall,
   holdFeedResponses,
   mountedPinIds,
@@ -34,18 +35,19 @@ import {
  * guard test pinned that assumption and said in its own comment that failing
  * was the signal to write the real one — which is what the artwork library did.
  * Topic membership is derived from each work's own subjects now, so a seascape
- * is Water *and* Landscapes, and **Landscapes holds 73 of 236 rows**: two pages.
- * The guard is replaced below by the test it was waiting for.
+ * is Water *and* Landscapes, and at M10 the smallest topic holds 345 rows
+ * against a 40-row first page: every tab paginates.
  *
- * Topic is checked against the fixture by pin id rather than by eye: the tile
- * does not carry its topic in the DOM, and adding an attribute just so a test
- * could read it would be a worse answer than looking the id up.
+ * Topic membership is checked **by asking the server about the mounted ids**
+ * (`pinsById`), not by eye and no longer against the fixture: the tile does not
+ * carry its tags in the DOM, and the fixture stopped being the library at M10 —
+ * every mounted id was absent from a fixture map, so every tile read as
+ * belonging to another topic. The service's own filter has its unit test in
+ * `src/app/api/feed/route.test.ts`; what this spec adds is that the *wall*
+ * shows only what that feed returned.
  */
 
 const WIDTH = 1200;
-// A row's tags, so a tile can be checked against the tab it is under — a
-// topic is a tag since 8 December, so a row may carry more than one.
-const TAGS_BY_ID = new Map(FIXTURE_PINS.map((row) => [row.id, row.tags]));
 
 test("every tile under a topic belongs to that topic", async ({ page }) => {
   for (const topic of TOPICS.slice(0, 3)) {
@@ -54,7 +56,7 @@ test("every tile under a topic belongs to that topic", async ({ page }) => {
     const ids = await mountedPinIds(page);
     expect(ids.length, `${topic.slug} rendered no tiles`).toBeGreaterThan(0);
     expect(
-      await pinsNotTagged(page, TAGS_BY_ID, topic.slug),
+      await pinsNotTagged(page, topic.slug),
       `${topic.slug} showed pins from another topic`,
     ).toEqual([]);
 
@@ -94,10 +96,19 @@ test("the largest topic pages, and every tile in it belongs to the topic", async
    * tiles appeared. A duplicate is the failure a cursor bug produces, and it
    * looks like success until you count.
    */
-  const [largest] = TOPICS.map((topic) => ({
-    slug: topic.slug,
-    count: FIXTURE_PINS.filter((row) => row.tags.includes(topic.slug)).length,
-  })).sort((a, b) => b.count - a.count);
+  /**
+   * **The sizes come from the server, not from a count written here.** The
+   * library is 2,582 artworks and a re-ingest moves every topic's total, so this
+   * asks each topic feed how long it is — which is also the independent number
+   * the paging assertion below needs.
+   */
+  const counted = await Promise.all(
+    TOPICS.map(async (topic) => ({
+      slug: topic.slug,
+      count: await feedTotal(`kind=topic&topic=${topic.slug}`),
+    })),
+  );
+  const [largest] = counted.sort((a, b) => b.count - a.count);
 
   // The premise, named: if the largest topic ever shrinks under a page again,
   // this fails here rather than further down with a confusing message.
@@ -117,21 +128,24 @@ test("the largest topic pages, and every tile in it belongs to the topic", async
 
   const ids = await mountedPinIds(page);
   expect(new Set(ids).size, "a pin appeared twice").toBe(ids.length);
-  for (const id of ids) {
-    expect(TAGS_BY_ID.get(id), `${id} is not under ${largest.slug}`).toContain(
-      largest.slug,
-    );
-  }
+  expect(
+    await pinsNotTagged(page, largest.slug),
+    `tiles outside ${largest.slug}`,
+  ).toEqual([]);
+
+  // And the whole walk held no duplicate, not only the window at the end of it:
+  // a cursor that repeats a row shows as a shorter distinct set than the total.
+  const walked = await feedIds(`kind=topic&topic=${largest.slug}`);
+  expect(new Set(walked).size).toBe(largest.count);
 });
 
 test("a page in flight from the previous tab never lands in the new one", async ({
   page,
 }) => {
-  // The plan's scenario, with **All** as the previous tab — the one tab
-  // that paginates, because it is the whole 207-pin library rather than a
-  // 26-pin topic. Its page 2 is held open, the reader clicks Night, and only
-  // then is it released: held rather than delayed by a fixed time, so the race
-  // is certain rather than likely.
+  // The plan's scenario, with **All** as the previous tab — the whole 2,582-row
+  // library, so its page 2 is certain to exist. That page is held open, the
+  // reader clicks Religion & myth, and only then is it released: held rather
+  // than delayed by a fixed time, so the race is certain rather than likely.
   await gotoWall(page, WIDTH, { path: "/" });
 
   const held = await holdFeedResponses(
@@ -158,9 +172,7 @@ test("a page in flight from the previous tab never lands in the new one", async 
   // Poll rather than assert once: the failure is a late arrival, so the test has
   // to stay interested for a moment after the release.
   await expect
-    .poll(
-      async () => (await pinsNotTagged(page, TAGS_BY_ID, "religion")).length,
-    )
+    .poll(async () => (await pinsNotTagged(page, "religion")).length)
     .toBe(0);
 });
 

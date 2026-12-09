@@ -50,10 +50,18 @@ test("an upload opens in the overlay over the feed", async ({ page }) => {
 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  // Its own alt text as the heading, its real dimensions, and the attribution
-  // the service milestone will replace with a name.
+  // Its own alt text as the heading, its shape, and the attribution the service
+  // milestone will replace with a name.
+  //
+  // **It asserted `600 × 400` until 9 December 2026.** The facts list became a
+  // museum label that day — date, medium, physical dimensions — and the pixel
+  // dimensions went with the EXIF rows, because they were an artefact of the
+  // library having been stock photography. An upload has none of the museum's
+  // three, so `Shape` is the one fact it carries, and `Fact` omits the rest
+  // rather than rendering empty labels.
   await expect(dialog.getByRole("heading", { name: ALT })).toBeVisible();
-  await expect(dialog.getByText("600 × 400")).toBeVisible();
+  await expect(dialog.getByText("Shape")).toBeVisible();
+  await expect(dialog.getByText("Landscape", { exact: true })).toBeVisible();
   await expect(dialog.getByText("From")).toBeVisible();
 
   // The feed is still behind it, which is the whole point of the intercepted

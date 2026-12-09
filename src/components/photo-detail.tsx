@@ -119,10 +119,25 @@ export const PhotoDetail = ({
 
         <TagRow tags={pin.tags} />
 
+        {/**
+         * **A museum label, not a file inspector** (Boyan, 9 December 2026).
+         * Date, medium and the work's real size in centimetres are what someone
+         * looking at a painting wants; its pixel dimensions were an artefact of
+         * the library having been stock photography, and the EXIF rows this
+         * list was built around — camera, lens, aperture — do not exist for a
+         * painting at all.
+         *
+         * Each one is omitted when the museum has not recorded it rather than
+         * rendered empty, which `Fact` does by returning null: a label with
+         * nothing beside it reads as a loading state that never finishes.
+         * `physicalDimensions` is the museum's own string, two unit systems and
+         * all — parsing it would throw away the frame measurement and the
+         * "approximately" that some of them carry.
+         */}
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-          <Fact label="Dimensions">
-            {pin.width.toLocaleString("en")} × {pin.height.toLocaleString("en")}
-          </Fact>
+          <Fact label="Date">{pin.dateDisplay}</Fact>
+          <Fact label="Medium">{pin.medium}</Fact>
+          <Fact label="Dimensions">{pin.physicalDimensions}</Fact>
           <Fact label="Shape">{ORIENTATION_LABEL[pin.orientation]}</Fact>
           {/* **Omitted when it would repeat the heading.** Unsplash rows carry
               no title, so `displayTitleFor` falls back to the alt text — and
@@ -149,12 +164,21 @@ const Fact = ({
 }: {
   label: string;
   children: React.ReactNode;
-}) => (
-  <>
-    <dt className="text-muted-foreground">{label}</dt>
-    <dd className="min-w-0">{children}</dd>
-  </>
-);
+}) => {
+  // **Nothing recorded, nothing rendered.** Date, medium and dimensions are all
+  // nullable — an anonymous fragment may have none of them — and a `<dt>` with
+  // an empty `<dd>` beside it reads as a value still loading.
+  if (children === null || children === undefined || children === "") {
+    return null;
+  }
+
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </>
+  );
+};
 
 /**
  * "Artwork by X, Art Institute of Chicago", with each part linked only where

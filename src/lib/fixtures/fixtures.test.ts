@@ -75,18 +75,15 @@ describe("every fixture row", () => {
     ).toBeLessThan(0.1);
   });
 
-  it("carries exactly one source's identifier, never both and never neither", () => {
-    // The `CHECK` constraint from Appendix D.1, which exists because a row with
-    // both would make `resolveImages` ambiguous and a row with neither would be
-    // a tile that can never be filled.
+  it("carries the museum's identifier, because every row is one of theirs", () => {
+    // The `CHECK` constraint from Appendix D.1. It used to say "exactly one
+    // source's identifier, never both" and guarded against a row whose
+    // `resolveImages` branch was ambiguous; with Unsplash gone the only shape
+    // left is an artwork with an IIIF id, and a row without one is a tile the
+    // layout places and can never fill.
     for (const row of FIXTURE_PINS) {
-      if (row.source === "unsplash") {
-        expect(row.unsplashBaseUrl, row.id).toBeTruthy();
-        expect(row.aicImageId, row.id).toBeNull();
-      } else {
-        expect(row.aicImageId, row.id).toBeTruthy();
-        expect(row.unsplashBaseUrl, row.id).toBeNull();
-      }
+      expect(row.source, row.id).toBe("aic");
+      expect(row.aicImageId, row.id).toBeTruthy();
     }
   });
 
@@ -113,16 +110,19 @@ describe("every fixture row", () => {
     }
   });
 
-  it("hotlinks Unsplash from images.unsplash.com with no query string", () => {
-    // Unsplash's API guidelines allow hotlinking from that host and nothing else;
-    // `plus.unsplash.com` is the paid library this project has no licence for. A
-    // base that already carried a query string would collide with the parameters
-    // `resolveImages` adds.
+  it("points every row at the museum's IIIF server, until M12", () => {
+    // What this catches: an ingest that recorded something other than an image
+    // id — the whole ladder is built by interpolating it into a IIIF path, so a
+    // wrong value is forty tiles that fail together. The Unsplash hotlink rule
+    // that used to be here ("images.unsplash.com and nothing else, no query
+    // string") went with the source.
     for (const row of FIXTURE_PINS) {
-      if (!row.unsplashBaseUrl) continue;
-      const url = new URL(row.unsplashBaseUrl);
-      expect(url.hostname, row.id).toBe("images.unsplash.com");
-      expect(url.search, row.id).toBe("");
+      const { images } = resolveImages(row);
+      for (const variant of Object.values(images)) {
+        const url = new URL(variant.url);
+        expect(url.hostname, row.id).toBe("www.artic.edu");
+        expect(url.pathname, row.id).toContain(`/iiif/2/${row.aicImageId}/`);
+      }
     }
   });
 

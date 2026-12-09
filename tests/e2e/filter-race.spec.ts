@@ -1,12 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-import { FIXTURE_PINS } from "@/lib/fixtures/pins";
-
 import {
   gotoWall,
   holdFeedResponses,
   mountedPinIds,
-  pinsOutside,
+  pinsNotOriented,
   scrollToBottom,
   waitForWall,
 } from "./helpers/wall";
@@ -34,23 +32,24 @@ import {
  */
 
 const WIDTH = 1200;
-const ORIENTATION_BY_ID = new Map(
-  FIXTURE_PINS.map((row) => [row.id, row.orientation]),
-);
 
 /**
- * **Orientation, and `q=a`, both chosen by measurement.** The race needs a
+ * **Orientation, and `q=city`, both chosen by measurement.** The race needs a
  * filtered feed with a *second page* to hold, and most filter combinations do
- * not have one: `?q=the&color=teal` matches 8 rows against a 40-pin first page,
- * so nothing is ever in flight and the first version of this spec timed out
- * waiting for a request that could not happen. `q=a` matches 112 rows — 67
- * landscape and 41 portrait — so both sides of the switch paginate.
+ * not have one: nothing is then ever in flight and the spec times out waiting
+ * for a request that cannot happen.
+ *
+ * It was `q=a`, which matched 112 fixture rows and matches **nothing** in
+ * Postgres: `a` is an English stop word, so `to_tsquery('english', 'a')` is the
+ * empty query and `@@` against it is false for every row. Measured against the
+ * library at M10, `city` matches 371 artworks — 176 landscape and 161 portrait —
+ * so both sides of the switch paginate several times over.
  *
  * Orientation also makes the "no overlap" assertion exact rather than
  * approximate: an image has exactly one, so the two result sets are disjoint by
  * construction and a single leaked pin is visible.
  */
-const QUERY = "/search?q=a&orientation=landscape";
+const QUERY = "/search?q=city&orientation=landscape";
 
 test("switching filters mid-request shows only the second filter's results", async ({
   page,
@@ -74,10 +73,7 @@ test("switching filters mid-request shows only the second filter's results", asy
   held.release();
 
   await expect
-    .poll(
-      async () =>
-        (await pinsOutside(page, ORIENTATION_BY_ID, "portrait")).length,
-    )
+    .poll(async () => (await pinsNotOriented(page, "portrait")).length)
     .toBe(0);
 });
 

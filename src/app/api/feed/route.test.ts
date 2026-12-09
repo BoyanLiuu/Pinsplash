@@ -1,82 +1,126 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
-import { FIXTURE_PINS } from "@/lib/fixtures/pins";
+import { dbTestsEnabled } from "@/lib/db/testing";
 import { feedPageResponseSchema } from "@/lib/feed/schema";
 
 import { GET } from "./route";
 
+/**
+ * `GET /api/feed`, in two halves.
+ *
+ * **Why it is split.** Until M10 these tests ran against the committed fixture,
+ * so every one of them ran everywhere. The route now reaches Postgres, and the
+ * tests divide cleanly by whether they get that far:
+ *
+ *   * The **rejections** — a bad kind, a filter that does not belong to it, a
+ *     page size over the cap, an undecodable cursor — are answered by
+ *     `parseFeedRequest` before a connection is opened. They still run on every
+ *     clone, which is where most of this file's value is: they are the contract
+ *     the client's error handling is written against.
+ *   * Everything that needs **rows** is opt-in behind `PINSPLASH_DB_TESTS=1`,
+ *     for the reason `lib/db/testing.ts` gives: the Supabase session pooler
+ *     allows 15 connections for the whole project, shared with five other apps,
+ *     so a suite that connected by default would be a decision about them.
+ *
+ * **The paging tests moved from the home feed to a topic.** The library is 2,582
+ * rows; walking all of it at the 50-row cap is 52 round trips over a pooler for
+ * no extra coverage, because a topic feed orders by the same `feed_rank` column
+ * through the same keyset comparison. `water` is 345 rows — enough boundaries to
+ * catch a skip, small enough to run.
+ *
+ * **Expectations come from the responses, not from a fixture.** Nothing here
+ * hard-codes an id or a count: the database holds 300 artworks per topic as the
+ * museum returned them, and a re-ingest moves those numbers. What is asserted
+ * are the invariants that must hold whatever the library contains.
+ */
+
 const call = (query: string) =>
   GET(new NextRequest(`http://localhost:3031/api/feed${query}`));
+
+/** A successful page, parsed with the schema the browser uses. */
+const page = async (query: string) => {
+  const response = await call(query);
+  expect(response.status, query).toBe(200);
+  return feedPageResponseSchema.parse(await response.json());
+};
 
 /** Page through a feed to its end, collecting ids in the order they arrived. */
 const pageThrough = async (query: string, size: number) => {
   const ids: string[] = [];
-  const pages: number[] = [];
   let cursor: string | null = null;
   // A bound, so a cursor that fails to advance fails the test instead of hanging
-  // the suite. Any correct run needs far fewer.
-  for (let request = 0; request < 50; request++) {
+  // the suite. 345 rows at the smallest size used here needs 27.
+  for (let request = 0; request < 60; request++) {
     const url = `${query}${query.includes("?") ? "&" : "?"}size=${size}${
       cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""
     }`;
-    const response = await call(url);
-    expect(response.status).toBe(200);
-    const body = feedPageResponseSchema.parse(await response.json());
+    const body = await page(url);
     ids.push(...body.pins.map((pin) => pin.id));
-    pages.push(body.pins.length);
     cursor = body.pagination.nextCursor;
-    if (!cursor) return { ids, pages, requests: request + 1 };
+    if (!cursor) return ids;
   }
   throw new Error("the feed never reported its end");
 };
 
-describe("paging the home feed", () => {
-  it("returns every pin exactly once", async () => {
-    // What this catches: a skipped or repeated pin at a page boundary — the
+/** A real id from the library, for the tests that need to name one. */
+const someIds = async (count: number) => {
+  const body = await page(`?size=${count}`);
+  expect(body.pins).toHaveLength(count);
+  return body.pins.map((pin) => pin.id);
+};
+
+const TOPIC = "water";
+
+describe.skipIf(!dbTestsEnabled)("paging a topic feed", () => {
+  it("returns every artwork of that topic exactly once", async () => {
+    // What this catches: a skipped or repeated artwork at a page boundary — the
     // classic keyset fault. It is invisible at a glance in a masonry feed,
-    // because one missing tile out of 200 just looks like the feed.
-    const { ids } = await pageThrough("", 7);
-    expect(ids).toHaveLength(FIXTURE_PINS.length);
-    expect(new Set(ids).size).toBe(FIXTURE_PINS.length);
-    expect(new Set(ids)).toEqual(new Set(FIXTURE_PINS.map((row) => row.id)));
+    // because one missing tile out of 345 just looks like the feed.
+    const ids = await pageThrough(`?kind=topic&topic=${TOPIC}`, 13);
+    expect(ids.length).toBeGreaterThan(50);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("returns them in one fixed order, whatever the page size", async () => {
     // What this catches: an order that depends on the page size, which would make
     // the four cursor chains (one per column count, ARCHITECTURE §6.4) disagree
-    // about what page 2 is.
-    const small = await pageThrough("", 5);
-    const large = await pageThrough("", 40);
-    expect(small.ids).toEqual(large.ids);
+    // about what page 2 is — and is also how a deterministic skip shows itself,
+    // since where the boundaries fall changes with the size.
+    const small = await pageThrough(`?kind=topic&topic=${TOPIC}`, 13);
+    const large = await pageThrough(`?kind=topic&topic=${TOPIC}`, 50);
+    expect(small).toEqual(large);
+  });
+
+  it("returns nothing that does not carry the topic", async () => {
+    const body = await page(`?kind=topic&topic=${TOPIC}&size=50`);
+    expect(body.pins.length).toBeGreaterThan(0);
+    for (const pin of body.pins) expect(pin.tags, pin.id).toContain(TOPIC);
   });
 
   it("stops rather than promising an empty page", async () => {
     // What this catches: `nextCursor` set whenever a page came back full. Asked
-    // for exactly as many pins as the feed holds, such a server hands out a
+    // for exactly as many artworks as the feed holds, such a server hands out a
     // cursor to nothing — and the feed never reports its end, so the loading row
-    // stays on screen forever.
-    const topicTotal = FIXTURE_PINS.filter((row) =>
-      row.tags.includes("religion"),
-    ).length;
-    expect(topicTotal).toBeLessThanOrEqual(50);
-
-    const response = await call(
-      `?kind=topic&topic=religion&size=${topicTotal}`,
+    // stays on screen forever. `kind=ids` is the feed whose exact size is known.
+    const ids = await someIds(3);
+    const body = await page(
+      `?kind=ids&ids=${ids.map(encodeURIComponent).join(",")}&size=3`,
     );
-    const body = feedPageResponseSchema.parse(await response.json());
-    expect(body.pins).toHaveLength(topicTotal);
+    expect(body.pins).toHaveLength(3);
     expect(body.pagination.nextCursor).toBeNull();
   });
-});
 
-describe("paging a topic feed", () => {
-  it("returns every pin of that topic and nothing else", async () => {
-    const expected = FIXTURE_PINS.filter((row) =>
-      row.tags.includes("religion"),
+  it("keeps the caller's order for an id list", async () => {
+    // `/likes` is newest-first and a board is in the order its owner arranged,
+    // so the position in the given array *is* the sort key. Reversing the input
+    // must reverse the output.
+    const ids = await someIds(4);
+    const reversed = [...ids].reverse();
+    const body = await page(
+      `?kind=ids&ids=${reversed.map(encodeURIComponent).join(",")}&size=4`,
     );
-    const { ids } = await pageThrough("?kind=topic&topic=religion", 4);
-    expect(new Set(ids)).toEqual(new Set(expected.map((row) => row.id)));
+    expect(body.pins.map((pin) => pin.id)).toEqual(reversed);
   });
 });
 
@@ -91,12 +135,14 @@ describe("the page size", () => {
     expect(body.error).toMatch(/size/);
   });
 
-  it("never exceeds the cap for a valid request", async () => {
-    const response = await call("?size=50");
-    const body = feedPageResponseSchema.parse(await response.json());
-    expect(body.pins.length).toBeLessThanOrEqual(50);
-    expect(body.pagination.size).toBe(body.pins.length);
-  });
+  it.skipIf(!dbTestsEnabled)(
+    "never exceeds the cap for a valid request",
+    async () => {
+      const body = await page("?size=50");
+      expect(body.pins.length).toBeLessThanOrEqual(50);
+      expect(body.pagination.size).toBe(body.pins.length);
+    },
+  );
 });
 
 describe("a request the server cannot answer", () => {
@@ -131,11 +177,8 @@ describe("a filter that does not belong to the kind of feed asked for", () => {
     ["?kind=topic&topic=religion&color=blue", "color"],
     ["?kind=topic&topic=religion&q=sea", "q"],
     ["?kind=search&q=sea&topic=religion", "topic"],
-    ["?kind=search&q=sea&relatedTo=unsplash:abc", "relatedTo"],
-    [
-      "?kind=related&relatedTo=unsplash:abc&orientation=portrait",
-      "orientation",
-    ],
+    ["?kind=search&q=sea&relatedTo=aic:129884", "relatedTo"],
+    ["?kind=related&relatedTo=aic:129884&orientation=portrait", "orientation"],
   ])("answers 400 to %s, naming %s", async (query, parameter) => {
     const response = await call(query);
     expect(response.status).toBe(400);
@@ -144,12 +187,24 @@ describe("a filter that does not belong to the kind of feed asked for", () => {
   });
 });
 
-describe("search", () => {
-  it("only returns pins whose own words match, tags included", async () => {
+describe.skipIf(!dbTestsEnabled)("search", () => {
+  /**
+   * **`river`, not `woman`, and English stemming is why.**
+   *
+   * The fixture-backed scorer matched substrings; `to_tsquery('english', …)`
+   * matches lexemes, so `woman` and `women` are different words to it and a test
+   * asserting the response text contains the query would fail on a correct
+   * server. For a regular noun the stem is a prefix of every form that matches
+   * it — `river`, `rivers` — so the assertion below is true of exactly the rows
+   * Postgres returns.
+   */
+  const QUERY = "river";
+
+  it("only returns artworks whose own words match, tags included", async () => {
     /**
      * **Tags are in the haystack now, and this comment used to argue they must
      * not be** (reversed 8 December 2026). The old reasoning: scoring tags
-     * returns every pin of the "Landscapes" tab for `?q=woman`, including
+     * returns every artwork of the "Landscapes" tab for `?q=woman`, including
      * ones whose title, alt text and creator never say it — "a result whose
      * match the reader cannot see anywhere on the tile".
      *
@@ -162,8 +217,7 @@ describe("search", () => {
      * dead by construction, the first is the honest one — and it is what the
      * reference does.
      */
-    const response = await call("?kind=search&q=woman&size=50");
-    const body = feedPageResponseSchema.parse(await response.json());
+    const body = await page(`?kind=search&q=${QUERY}&size=50`);
     expect(body.pins.length).toBeGreaterThan(0);
     for (const pin of body.pins) {
       const haystack = [
@@ -174,36 +228,31 @@ describe("search", () => {
       ]
         .join(" ")
         .toLowerCase();
-      expect(haystack, pin.id).toContain("woman");
+      expect(haystack, pin.id).toContain(QUERY);
     }
   });
 
   it("puts a title match above a match only in the alt text", async () => {
     /**
-     * The weighting from `searchScore`: title 4, tags 3, creator 2, alt 1 — the
-     * `A`/`B`/`C`/`D` ordering `setweight` gives the `tsvector` at M10. Without
-     * it the first screen is whatever order the library happens to be in.
+     * The weighting the trigger writes: title A, tags B, creator C, alt text D —
+     * what phase 1's 4/3/2/1 scorer approximated. Without it the first screen is
+     * whatever order the library happens to be in.
      *
-     * **It asserts the ordering of a pair, not a prefix**, and that is the
-     * correction tags forced. The earlier version required every title match to
-     * precede every non-title match, which held only by accident of 4/2/1 with
-     * one occurrence each: a row matching in both its tags and its alt text now
-     * scores 4 and ties with a title-only match. Postgres does not promise a
-     * partition either — `ts_rank` sums the weights, so a strong `B`+`D` beats a
-     * weak `A` there too. Asserting the pair is asserting what both
-     * implementations actually guarantee.
+     * **It asserts the ordering of a pair, not a prefix.** Requiring every title
+     * match to precede every non-title match holds only by accident of one
+     * occurrence each: `ts_rank` sums the weights, so a strong `B`+`D` can beat
+     * a weak `A`. Asserting the pair is asserting what Postgres guarantees.
      */
-    const response = await call("?kind=search&q=woman&size=50");
-    const body = feedPageResponseSchema.parse(await response.json());
+    const body = await page(`?kind=search&q=${QUERY}&size=50`);
 
     const matches = (text: string | null | undefined) =>
-      (text ?? "").toLowerCase().includes("woman");
+      (text ?? "").toLowerCase().includes(QUERY);
 
     const firstTitleMatch = body.pins.findIndex((pin) => matches(pin.title));
     const firstAltOnly = body.pins.findIndex(
       (pin) =>
         !matches(pin.title) &&
-        !pin.tags.some((tag) => tag.includes("woman")) &&
+        !pin.tags.some((tag) => tag.includes(QUERY)) &&
         matches(pin.altText),
     );
     expect(firstTitleMatch).toBeGreaterThanOrEqual(0);
@@ -213,51 +262,94 @@ describe("search", () => {
   });
 
   it("applies the orientation filter", async () => {
-    const response = await call(
-      "?kind=search&q=woman&orientation=portrait&size=50",
+    const body = await page(
+      `?kind=search&q=${QUERY}&orientation=portrait&size=50`,
     );
-    const body = feedPageResponseSchema.parse(await response.json());
     for (const pin of body.pins) expect(pin.orientation).toBe("portrait");
   });
 
-  it("names the query in an empty result rather than failing", async () => {
-    const response = await call("?kind=search&q=zzzzznothingmatches");
-    const body = feedPageResponseSchema.parse(await response.json());
+  it("answers an unmatchable query with nothing rather than failing", async () => {
+    const body = await page("?kind=search&q=zzzzznothingmatches");
+    expect(body.pins).toEqual([]);
+    expect(body.pagination.nextCursor).toBeNull();
+  });
+
+  it("finds an accented name, which stripping accents could not", async () => {
+    /**
+     * **The bug: `Chimú` returned 0 artworks of 20, and `café` 0 of 2.**
+     * `tsQueryOf` split the query on `[^a-z0-9]`, so an accented letter was a
+     * separator — `chimú` became `chim | ú` and `édouard` became `douard`. The
+     * lexemes keep their accents (`to_tsvector` indexes `'zurbarán'`), so the
+     * query had to as well.
+     *
+     * The term is taken from the library rather than written here: the museum's
+     * creator names are full of accents, but *which* ones is the ingest's
+     * business. Skipped, with a message, if a page somehow holds none — a test
+     * that quietly passes on no data is worse than one that says so.
+     */
+    const body = await page("?size=50");
+    const accented = body.pins
+      .flatMap((pin) => (pin.attribution.creator ?? "").split(/[^\p{L}]+/u))
+      .find((word) => word.length > 3 && /[^\p{ASCII}]/u.test(word));
+    expect(accented, "no accented creator name on the first page").toBeTruthy();
+
+    const found = await page(
+      `?kind=search&q=${encodeURIComponent(accented!)}&size=50`,
+    );
+    expect(found.pins.length, accented).toBeGreaterThan(0);
+  });
+
+  it("answers a query of only punctuation with nothing", async () => {
+    // `tsQueryOf` strips to `[a-z0-9]+` and finds no words. The empty state is
+    // what this is for — the alternative, an unescaped `!` reaching
+    // `to_tsquery`, is a 500 from a reader typing a stray character.
+    const body = await page(`?kind=search&q=${encodeURIComponent("!!! &")}`);
     expect(body.pins).toEqual([]);
     expect(body.pagination.nextCursor).toBeNull();
   });
 });
 
-describe("related images", () => {
-  it("never include the pin itself, and put its own topic first", async () => {
-    const subject = FIXTURE_PINS.find((row) => row.tags.includes("religion"))!;
-    const response = await call(
+describe.skipIf(!dbTestsEnabled)("related artworks", () => {
+  it("never include the artwork itself, and put its own subjects first", async () => {
+    const [subjectId] = await someIds(1);
+    const subject = (
+      await page(`?kind=ids&ids=${encodeURIComponent(subjectId)}&size=1`)
+    ).pins[0];
+    expect(subject.tags.length).toBeGreaterThan(0);
+
+    const body = await page(
       `?kind=related&relatedTo=${encodeURIComponent(subject.id)}&size=20`,
     );
-    const body = feedPageResponseSchema.parse(await response.json());
-
     expect(body.pins.map((pin) => pin.id)).not.toContain(subject.id);
-    const sameTopicCount = FIXTURE_PINS.filter(
-      (row) =>
-        row.tags.some((tag) => subject.tags.includes(tag)) &&
-        row.id !== subject.id,
-    ).length;
-    // Every pin of the subject's own topic comes before any other topic, so the
-    // first `min(sameTopicCount, pageSize)` results are all from it.
-    const leading = body.pins.slice(0, Math.min(sameTopicCount, 20));
-    for (const pin of leading) {
-      expect(pin.tags.some((tag) => subject.tags.includes(tag))).toBe(true);
-    }
+    expect(body.pins.length).toBeGreaterThan(0);
+
+    /**
+     * **The tag-sharers are a prefix**, which is what `TAG_BONUS` actually
+     * guarantees: shared tags outrank shared words by a margin no number of
+     * words can close, so once a result shares no tag with the subject nothing
+     * after it can either.
+     *
+     * An earlier version asserted all twenty results shared a tag. That is a
+     * claim about the *library* — that this particular subject has twenty
+     * siblings — and the subject is whichever artwork the rank hash puts first,
+     * which on a re-ingest could be one carrying a single uncommon tag.
+     */
+    const sharesTag = body.pins.map((pin) =>
+      pin.tags.some((tag) => subject.tags.includes(tag)),
+    );
+    expect(sharesTag[0], "the first result shares no tag").toBe(true);
+    expect(sharesTag).toEqual(
+      [...sharesTag].sort((a, b) => Number(b) - Number(a)),
+    );
   });
 
-  it("is empty for a pin that does not exist", async () => {
-    const response = await call("?kind=related&relatedTo=unsplash:nope");
-    const body = feedPageResponseSchema.parse(await response.json());
+  it("is empty for an artwork that does not exist", async () => {
+    const body = await page("?kind=related&relatedTo=aic:does-not-exist");
     expect(body.pins).toEqual([]);
   });
 });
 
-describe("the response shape", () => {
+describe.skipIf(!dbTestsEnabled)("the response shape", () => {
   it("matches the schema the client parses", async () => {
     // The route and the client share one schema, so this is the check that the
     // server cannot answer something the browser will refuse.
@@ -278,7 +370,6 @@ describe("the response shape", () => {
         "feedRank",
         "colorBucket",
         "cdnKey",
-        "unsplashBaseUrl",
         "aicImageId",
       ]) {
         expect(pin).not.toHaveProperty(forbidden);

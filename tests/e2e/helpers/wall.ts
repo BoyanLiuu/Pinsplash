@@ -1,10 +1,16 @@
 import { expect } from "@playwright/test";
 import type { Browser, Locator, Page } from "@playwright/test";
 
-import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
+import {
+  FIRST_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  feedPageResponseSchema,
+} from "@/lib/feed/schema";
+import type { FeedPageResponse } from "@/lib/feed/schema";
 import { EAGER_TILES } from "@/lib/images/preload";
 import { variantUrls } from "@/lib/images/srcset";
-import { getFeedPage } from "@/lib/server/feed-service";
+
+import { ORIGIN } from "./origin";
 
 import { BASE_COLUMNS, COLUMN_BREAKPOINTS } from "@/lib/masonry/breakpoints";
 import type { ColumnCount } from "@/lib/masonry/breakpoints";
@@ -138,9 +144,123 @@ export const expectPixels = (actual: number, expected: number, label: string) =>
     `${label}: ${actual} vs ${expected}`,
   ).toBeLessThan(1.5);
 
-/** The first page the server rendered, read through the same service it used. */
-export const firstPage = () =>
-  getFeedPage({ kind: "home" }, null, FIRST_PAGE_SIZE);
+/**
+ * The first page the server rendered — asked of the server itself.
+ *
+ * **It used to call `getFeedPage` in this process**, which was free while the
+ * library was a committed fixture. From M10 the service opens a Prisma client,
+ * and importing that here breaks twice over: Playwright's CJS loader rejects
+ * the generated client (`Cannot use 'import.meta' outside a module`), and six
+ * workers would each hold a pool against a pooler that allows fifteen
+ * connections for the whole Supabase project.
+ *
+ * Asking `/api/feed` is also the better question. The route and the page share
+ * one service and one `{ kind: "home" }` query, so the answer is the same rows
+ * in the same order — but it is the *running build* answering, which is what an
+ * end-to-end spec is for, and the response is parsed with the schema the browser
+ * parses it with.
+ *
+ * Memoised per worker: four specs ask, several of them twice, and the order is
+ * fixed for the life of the server.
+ */
+let cachedFirstPage: Promise<FeedPageResponse> | null = null;
+
+export const firstPage = () => {
+  cachedFirstPage ??= feedRequest(`size=${FIRST_PAGE_SIZE}`);
+  return cachedFirstPage;
+};
+
+/** One `/api/feed` page, parsed with the schema the browser parses it with. */
+const feedRequest = async (query: string): Promise<FeedPageResponse> => {
+  const response = await fetch(`${ORIGIN}/api/feed?${query}`);
+  if (!response.ok) {
+    throw new Error(`/api/feed?${query} answered ${response.status}`);
+  }
+  return feedPageResponseSchema.parse(await response.json());
+};
+
+/**
+ * Every pin of a feed, in order, read from the running server.
+ *
+ * **For the specs that need a feed's real size**, which until M10 was
+ * `FIXTURE_PINS.length`. The library is 2,582 artworks now and re-seeding moves
+ * every count, so a number written into a spec is a number that will be wrong.
+ *
+ * Memoised per query per worker: three specs ask for the same topic's total and
+ * the order is fixed for the life of the server.
+ */
+const cachedFeeds = new Map<string, Promise<readonly string[]>>();
+
+export const feedIds = (query: string): Promise<readonly string[]> => {
+  const cached = cachedFeeds.get(query);
+  if (cached) return cached;
+
+  const walk = (async () => {
+    const ids: string[] = [];
+    let cursor: string | null = null;
+    // 2,582 rows at the 50-row cap is 52 requests; the bound is well clear of
+    // that and still fails rather than hanging if a cursor stops advancing.
+    for (let request = 0; request < 80; request += 1) {
+      const body = await feedRequest(
+        `${query}&size=${MAX_PAGE_SIZE}${
+          cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""
+        }`,
+      );
+      ids.push(...body.pins.map((pin) => pin.id));
+      cursor = body.pagination.nextCursor;
+      if (!cursor) return ids;
+    }
+    throw new Error(`the feed ${query} never reported its end`);
+  })();
+
+  cachedFeeds.set(query, walk);
+  return walk;
+};
+
+/** How many artworks a feed holds, per the server. */
+export const feedTotal = async (query: string) => (await feedIds(query)).length;
+
+/**
+ * The count a search page puts beside its heading.
+ *
+ * **The honest way to compare two searches.** Counting mounted tiles compares
+ * *windows*, not results: from M6 the wall mounts about forty tiles whatever the
+ * feed holds, so a 355-row search and an 86-row one both mount a full window and
+ * the comparison reports whichever happened to pack more tiles into the
+ * viewport. This reads `countFeed`'s own number, which is the thing the reader
+ * is being told.
+ */
+export const resultCount = async (page: Page) => {
+  const text = await page
+    .getByText(/^[\d,]+ artworks?$/)
+    .first()
+    .innerText();
+  return Number(text.replace(/[^0-9]/g, ""));
+};
+
+/**
+ * The server's own record of specific pins, by id.
+ *
+ * **This replaced four `new Map(FIXTURE_PINS.map(…))` lookups.** A tile does not
+ * carry its tags or its orientation in the DOM — adding attributes just so a
+ * test could read them would be a worse answer than looking the ids up — and
+ * the fixture stopped being the library at M10, so a mounted id was simply
+ * absent from the map and every tile read as "from another topic".
+ *
+ * `kind=ids` is the feed built for exactly this question. Chunked at the page
+ * cap because the mount budget (56) is above it.
+ */
+export const pinsById = async (ids: readonly string[]) => {
+  const found = new Map<string, FeedPageResponse["pins"][number]>();
+  for (let at = 0; at < ids.length; at += MAX_PAGE_SIZE) {
+    const chunk = ids.slice(at, at + MAX_PAGE_SIZE);
+    const body = await feedRequest(
+      `kind=ids&ids=${chunk.map(encodeURIComponent).join(",")}&size=${chunk.length}`,
+    );
+    for (const pin of body.pins) found.set(pin.id, pin);
+  }
+  return found;
+};
 
 /**
  * A tile the preloads do not cover, for specs that stall or break one image.
@@ -416,8 +536,20 @@ export const latchLoadingRow = async (page: Page) => {
  * was extracted for exactly that reason. The measurements behind the number are
  * in `dom-budget.spec.ts`'s header; M13 is where §6.2's overscan is tuned, and
  * this is the constant that moves with it.
+ *
+ * **56 → 64 on 9 December 2026, and the mechanism did not change.** The number
+ * is a calibration against how *tall the tiles are*, which the museum library
+ * moved: a wide artwork clamps to 0.42 of its column width (`clamp.ts`), so more
+ * tiles fit the band than a stock-photograph fixture put there. Re-measured over
+ * 21 depths of a fully loaded topic feed — worst case 32 at 390 px, 52 at 1024,
+ * **60 at 1440**, 56 at 1600, 48 at 1920 — and 64 is that worst case plus the
+ * same four tiles of headroom the previous calibration carried.
+ *
+ * It is still the guard it was: the property is that the count is bounded by the
+ * visible band and does not grow with the feed, and 345 tiles with
+ * virtualisation off is 345.
  */
-export const MOUNT_BUDGET = 56;
+export const MOUNT_BUDGET = 64;
 
 /** The window's overscan, so a spec can say why the budget is what it is. */
 
@@ -784,39 +916,42 @@ export const openPhotoPage = async (page: Page, pinId: string) => {
 };
 
 /**
- * Mounted pins that fall outside an expected group.
+ * Mounted pins whose orientation is not the one the filter asked for.
  *
  * Written three times across the race specs — build a `Map` from the fixture,
  * then `ids.filter(id => map.get(id) !== expected)`. `mountedPinIds` was just
  * scoped to the visible wall because a document-wide query counted Next's
  * retained DOM, and the next correction of that kind should have one place to
  * land rather than three hand-rolled copies.
+ *
+ * It asks the server for the mounted ids now rather than taking a fixture map
+ * (`pinsById`), which is what makes it survive a re-seed.
  */
-export const pinsOutside = async <T>(
+export const pinsNotOriented = async (
   page: Page,
-  group: Map<string, T>,
-  expected: T,
+  orientation: string,
 ): Promise<string[]> => {
   const ids = await mountedPinIds(page);
-  return ids.filter((id) => group.get(id) !== expected);
+  const pins = await pinsById(ids);
+  return ids.filter((id) => pins.get(id)?.orientation !== orientation);
 };
 
 /**
  * Mounted pins that are **not tagged** with the expected slug.
  *
- * Its own helper rather than a widened `pinsOutside`, which is still used for
- * orientation — a single value, where equality is the right question. A topic
+ * Its own helper rather than a widened `pinsNotOriented`, which asks about a
+ * single value, where equality is the right question. A topic
  * became a tag on 8 December, so a tile carries several and belongs under a tab
  * if *any* of them is the tab's slug. Two small functions, each asking one
  * question, beats one generic over a matcher.
  */
 export const pinsNotTagged = async (
   page: Page,
-  tagsById: Map<string, readonly string[]>,
   slug: string,
 ): Promise<string[]> => {
   const ids = await mountedPinIds(page);
-  return ids.filter((id) => !(tagsById.get(id) ?? []).includes(slug));
+  const pins = await pinsById(ids);
+  return ids.filter((id) => !(pins.get(id)?.tags ?? []).includes(slug));
 };
 
 /**

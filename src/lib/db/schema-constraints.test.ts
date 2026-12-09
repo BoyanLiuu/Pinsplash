@@ -39,52 +39,45 @@ describe.skipIf(!dbTestsEnabled)("photos constraints", () => {
     });
   });
 
-  it("refuses an artwork carrying an Unsplash hotlink base", async () => {
+  it("refuses an artwork with no IIIF identifier", async () => {
     /**
-     * What this catches: `photos_source_shape` missing. The resolver picks a
-     * URL strategy from the source, so an `aic` row with
-     * `unsplash_base_url` set is an artwork whose tiles would be requested
-     * from Unsplash's CDN — a 404 per tile, and a licence problem rather than
-     * only a bug.
+     * What this catches: `photos_source_shape` missing. The whole image ladder
+     * is built by interpolating `aic_image_id` into a IIIF path, so an `aic`
+     * row without one is a tile the layout places, reserves space for, and can
+     * never fill.
      *
-     * It is one constraint over three columns because the rule is about the
-     * *combination*: no per-column constraint can see this.
+     * **This used to be a pair of tests about Unsplash** — an `aic` row
+     * carrying a hotlink base, and one carrying neither identifier. The
+     * artwork-only migration dropped `unsplash_base_url`, so the only shape
+     * left to get wrong is a missing IIIF id.
      */
     await withRollback(async (client) => {
       await expect(
-        insertPhoto(
-          client,
-          validPhoto({
-            id: "aic:test-row",
-            source: "aic",
-            aic_image_id: "abc-123",
-            unsplash_base_url: "https://images.unsplash.com/photo-test",
-          }),
-        ),
+        insertPhoto(client, validPhoto({ aic_image_id: null })),
       ).rejects.toMatchObject({ code: "23514" }); // check_violation
     });
   });
 
-  it("refuses an artwork with no IIIF identifier", async () => {
-    // The other half of the same constraint, and the one a one-sided `CHECK`
-    // would let through: an `aic` row with neither a hotlink base nor an image
-    // id resolves to nothing at all.
+  it("refuses an upload carrying a museum identifier", async () => {
+    // The other half of the same constraint. An upload's bytes are ours and are
+    // addressed by `cdn_key` alone (M11a), so an IIIF id on one would send the
+    // resolver to the museum for an image the museum does not have.
     await withRollback(async (client) => {
       await expect(
         insertPhoto(
           client,
           validPhoto({
-            id: "aic:test-row",
-            source: "aic",
-            aic_image_id: null,
-            unsplash_base_url: null,
+            id: "upload:test-row",
+            source: "upload",
+            owner_id: "user_test",
+            aic_image_id: "2d484387-2509-5e8e-2c43-22f9981972eb",
           }),
         ),
       ).rejects.toMatchObject({ code: "23514" });
     });
   });
 
-  it("accepts the two ingested shapes and an upload", async () => {
+  it("accepts an artwork and an upload", async () => {
     // The negative tests above all pass against a schema that refuses
     // *everything*, so the positive case is what makes them mean something.
     await withRollback(async (client) => {
@@ -92,20 +85,10 @@ describe.skipIf(!dbTestsEnabled)("photos constraints", () => {
       await insertPhoto(
         client,
         validPhoto({
-          id: "aic:test-row",
-          source: "aic",
-          feed_rank: -2,
-          aic_image_id: "abc-123",
-          unsplash_base_url: null,
-        }),
-      );
-      await insertPhoto(
-        client,
-        validPhoto({
           id: "upload:test-row",
           source: "upload",
           feed_rank: -3,
-          unsplash_base_url: null,
+          aic_image_id: null,
           owner_id: "user_test",
         }),
       );
@@ -113,7 +96,7 @@ describe.skipIf(!dbTestsEnabled)("photos constraints", () => {
       const { rows } = await client.query<{ n: number }>(
         "SELECT count(*)::int AS n FROM pinsplash.photos WHERE feed_rank < 0",
       );
-      expect(rows[0].n).toBe(3);
+      expect(rows[0].n).toBe(2);
     });
   });
 
@@ -142,7 +125,7 @@ describe.skipIf(!dbTestsEnabled)("photos constraints", () => {
           validPhoto({
             id: "upload:test-row",
             source: "upload",
-            unsplash_base_url: null,
+            aic_image_id: null,
             owner_id: null,
           }),
         ),
@@ -183,7 +166,7 @@ describe.skipIf(!dbTestsEnabled)("photos constraints", () => {
     await withRollback(async (client) => {
       await insertPhoto(client, validPhoto());
       await expect(
-        insertPhoto(client, validPhoto({ id: "unsplash:other-row" })),
+        insertPhoto(client, validPhoto({ id: "aic:other-row" })),
       ).rejects.toMatchObject({ code: "23505" }); // unique_violation
     });
   });

@@ -4,11 +4,11 @@ import { photoHref } from "@/lib/feed/photo-href";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
 import { columnWidth } from "@/lib/masonry/breakpoints";
 import { computeLayout } from "@/lib/masonry/compute-layout";
-import { getFeedPage } from "@/lib/server/feed-service";
 
 import {
   WIDTH_PER_COLUMN_COUNT,
   expectPixels,
+  firstPage,
   measureWall,
   openWall,
 } from "./helpers/wall";
@@ -28,9 +28,6 @@ import {
  * `src/lib/masonry/css-contract.test.ts`, which runs inside `pnpm check` and can
  * see a breakpoint moved between two of these widths — which this spec cannot.
  */
-
-/** The first page the server rendered, read through the same service it used. */
-const firstPage = () => getFeedPage({ kind: "home" }, null, FIRST_PAGE_SIZE);
 
 for (const { width, columns } of WIDTH_PER_COLUMN_COUNT) {
   test(`places every tile where computeLayout says, at ${width} px with no JS`, async ({

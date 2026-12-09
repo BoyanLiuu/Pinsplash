@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
+import { dbTestsEnabled } from "@/lib/db/testing";
+
 import { GET } from "./route";
 
 const call = (query: string) =>
@@ -14,8 +16,14 @@ const call = (query: string) =>
  * a 400 from one reader's stale bookmark would be served to every visitor who
  * followed the same link for the next hour, and nothing on the page would
  * suggest why.
+ *
+ * **The success cases are opt-in from M10**, because a 200 now means the route
+ * reached Postgres (`route.test.ts` has the full reasoning). The error cases are
+ * answered before a connection is opened, so they run everywhere — and they are
+ * the half that is easy to get wrong, since `no-store` on a 400 is a line
+ * somebody has to have remembered to write.
  */
-describe("Cache-Control on a feed page", () => {
+describe.skipIf(!dbTestsEnabled)("Cache-Control on a feed page", () => {
   it("lets the edge hold it for an hour and serve it stale while rebuilding", async () => {
     const response = await call("?size=3");
     expect(response.status).toBe(200);
@@ -29,8 +37,8 @@ describe("Cache-Control on a feed page", () => {
     for (const query of [
       "?size=3",
       "?kind=topic&topic=religion&size=3",
-      "?kind=search&q=woman&size=3",
-      "?kind=related&relatedTo=unsplash%3AfVqKjePcClo&size=3",
+      "?kind=search&q=river&size=3",
+      "?kind=related&relatedTo=aic%3A129884&size=3",
     ]) {
       const response = await call(query);
       expect(response.status, query).toBe(200);
@@ -53,8 +61,11 @@ describe("Cache-Control on a feed page", () => {
      * which is the opposite of why this data is kept on the device. It would
      * also not have worked as a cache: one entry per id combination is one entry
      * per device.
+     *
+     * The id need not exist — the header follows from the *kind*, which is the
+     * property being tested, and an absent id is a 200 with no rows.
      */
-    const response = await call("?kind=ids&ids=unsplash%3AfVqKjePcClo&size=3");
+    const response = await call("?kind=ids&ids=aic%3A129884&size=3");
     expect(response.status).toBe(200);
 
     const header = response.headers.get("Cache-Control");

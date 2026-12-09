@@ -44,11 +44,13 @@ const pin = (id: string): Pin => ({
   images: {
     "236x": { width: 236, height: 354, url: "https://example.test/i.jpg" },
   },
+  dateDisplay: null,
+  medium: null,
+  physicalDimensions: null,
   attribution: {
     label: "Example",
     creator: null,
     creatorUrl: null,
-    download: { kind: "direct" },
     url: "https://example.test/p",
   },
 });

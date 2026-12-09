@@ -3,76 +3,29 @@ import { describe, expect, it } from "vitest";
 import type { PhotoRow } from "@/lib/feed/pin";
 
 import { resolveImages } from "./resolve-images";
-import { AIC_IIIF_WIDTHS, LADDER_WIDTHS } from "./widths";
-
-const unsplashRow: PhotoRow = {
-  id: "unsplash:abc",
-  source: "unsplash",
-  width: 3000,
-  height: 2000,
-  dominantColor: "#8c8a5e",
-  altText: "A dirt road through a pine forest",
-  title: null,
-  creatorName: "Łukasz Szmigiel",
-  creatorUrl: "https://unsplash.com/@lukaszszmigiel",
-  sourceUrl: "https://unsplash.com/photos/abc",
-  unsplashBaseUrl:
-    "https://images.unsplash.com/photo-1418065460487-3e41a6c84dc5",
-  aicImageId: null,
-  cdnKey: null,
-  orientation: "landscape",
-  colorBucket: "green",
-  tags: ["landscapes"],
-  feedRank: 1,
-};
+import { AIC_IIIF_WIDTHS } from "./widths";
 
 const artworkRow: PhotoRow = {
-  ...unsplashRow,
   id: "aic:27992",
   source: "aic",
   width: 9310,
   height: 6237,
-  unsplashBaseUrl: null,
-  aicImageId: "2d484387-2509-5e8e-2c43-22f9981972eb",
+  dominantColor: "#8a9a6b",
+  altText: null,
   title: "A Sunday on La Grande Jatte",
+  creatorName: "Georges Seurat",
+  creatorUrl: "https://www.artic.edu/artists/35809",
+  sourceUrl: "https://www.artic.edu/artworks/27992",
+  aicImageId: "2d484387-2509-5e8e-2c43-22f9981972eb",
+  cdnKey: null,
+  orientation: "landscape",
+  colorBucket: "green",
+  tags: ["landscapes"],
+  dateDisplay: "1884–86",
+  medium: "Oil on canvas",
+  physicalDimensions: "207.5 × 308.1 cm (81 3/4 × 121 1/4 in.)",
+  feedRank: 1,
 };
-
-describe("resolveImages for an Unsplash photo", () => {
-  const { images, avifImages } = resolveImages(unsplashRow);
-
-  it("yields exactly the four ladder widths", () => {
-    expect(Object.keys(images)).toEqual(LADDER_WIDTHS.map((w) => `${w}x`));
-  });
-
-  it("asks the CDN for the width, and for its own choice of format", () => {
-    const url = new URL(images["474x"].url);
-    expect(url.origin).toBe("https://images.unsplash.com");
-    expect(url.searchParams.get("w")).toBe("474");
-    // `auto=format` is why an Unsplash pin needs no `avifImages`: their CDN reads
-    // the browser's `Accept` header and answers AVIF or WebP from the one URL.
-    expect(url.searchParams.get("auto")).toBe("format");
-    // `fit=max` scales without cropping, so the variant keeps the aspect ratio
-    // the layout has already reserved a box for.
-    expect(url.searchParams.get("fit")).toBe("max");
-  });
-
-  it("carries no AVIF set", () => {
-    expect(avifImages).toBeUndefined();
-  });
-
-  it("does not stack a second copy of its parameters on a base that has them", () => {
-    // What this catches: a base URL that already carries `?w=` getting a second
-    // one appended, which some CDNs resolve to the FIRST value — so every tile
-    // would silently download one fixed width and `srcset` would stop working.
-    const withQuery = {
-      ...unsplashRow,
-      unsplashBaseUrl: `${unsplashRow.unsplashBaseUrl!}?w=99&q=1`,
-    };
-    const url = new URL(resolveImages(withQuery).images["236x"].url);
-    expect(url.searchParams.getAll("w")).toEqual(["236"]);
-    expect(url.searchParams.getAll("q")).toEqual(["80"]);
-  });
-});
 
 describe("resolveImages for an artwork", () => {
   const { images } = resolveImages(artworkRow);
@@ -133,15 +86,6 @@ describe("every variant's height", () => {
   // Literal heights, not `Math.round(width * row.height / row.width)` again:
   // recomputing `variantHeight`'s body as the expected value compares the
   // function against itself and would agree with it however wrong it is.
-  it("is the photo's 3:2 ratio at each Unsplash rung", () => {
-    // 3000x2000.
-    const { images } = resolveImages(unsplashRow);
-    expect(images["236x"].height).toBe(157);
-    expect(images["474x"].height).toBe(316);
-    expect(images["736x"].height).toBe(491);
-    expect(images["1080x"].height).toBe(720);
-  });
-
   it("is the artwork's ratio at each IIIF rung", () => {
     // 9310x6237, which is not a round ratio — so these also pin the rounding.
     const { images } = resolveImages(artworkRow);
@@ -170,12 +114,6 @@ describe("a row that cannot produce an image", () => {
   // What this catches: a row the layout would place, reserve space for, and never
   // be able to fill. Returning an empty map would show a coloured hole; throwing
   // names the bad row.
-  it("throws for an Unsplash row with no base URL", () => {
-    expect(() =>
-      resolveImages({ ...unsplashRow, unsplashBaseUrl: null }),
-    ).toThrow(/unsplash:abc/);
-  });
-
   it("throws for an artwork with no IIIF id", () => {
     expect(() => resolveImages({ ...artworkRow, aicImageId: null })).toThrow(
       /aic:27992/,

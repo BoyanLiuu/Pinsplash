@@ -19,7 +19,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "fixtures:build": "tsx scripts/build-fixtures.mts",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build",
+    "db:ingest": "tsx scripts/ingest-aic.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

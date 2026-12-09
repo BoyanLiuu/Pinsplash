@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { FIXTURE_PINS } from "@/lib/fixtures/pins";
-
 import {
   MOUNT_BUDGET,
   appendToEnd,
+  feedTotal,
   gotoWall,
   mountedCount,
   scrollToFraction,
@@ -23,39 +22,52 @@ import {
  * **The ceiling is measured, not guessed.** §6.2 takes "about 40 tiles on
  * desktop" from the reference and says the overscan is tuned at M13; the plan
  * wrote 45 before there was anything to measure. With half a viewport of
- * overscan, sampled at 21 depths down the full feed:
+ * overscan, sampled at 21 depths down a fully loaded feed (re-measured on
+ * 9 December 2026 against the museum library):
  *
  * | viewport | median | worst |
  * |---|---|---|
- * | 1920 × 1080 | 41 | 42 |
- * | 1440 × 900 | 44 | **47** |
- * | 390 × 844 | 23 | 25 |
+ * | 1920 × 1080 | 44 | 48 |
+ * | 1600 × 900 | 48 | 56 |
+ * | 1440 × 900 | 52 | **60** |
+ * | 1024 × 900 | 48 | 52 |
+ * | 390 × 900 | 28 | 32 |
  *
- * So the median is "about 40" as specified and the worst case is 47 — the window
- * is inherently a little wider than the visible band, because the clamp lookback
- * can start it a row early and the forward scan includes every tile *beginning*
- * before the limit, which at five columns is up to five extra.
- *
+ * The window is inherently a little wider than the visible band, because the
+ * clamp lookback can start it a row early and the forward scan includes every
+ * tile *beginning* before the limit, which at five columns is up to five extra;
  * `find-window.ts` then rounds the window outwards to a block of 4 so the wall
- * stops re-rendering on 73% of frames, which took the 1440 worst case to **52**.
- * The ceiling here is **56**: above every measurement with headroom, and still
- * less than half what losing the window entirely would produce. An earlier
- * revision of this comment said 50 while the constant said 56 — the number and
- * its justification are now the same number.
+ * stops re-rendering on 73% of frames.
  *
- * Worth carrying to M13: the phone sits at 23 against §6.2's "10-20", so if the
+ * **The numbers above are a third higher than the fixture's were, and nothing
+ * about the window changed.** A wide artwork clamps to 0.42 of its column width
+ * (`clamp.ts`), where a stock photograph rarely reached the clamp at all — so
+ * more short tiles fit the same band. The ceiling is **64**: the worst case plus
+ * the same four tiles of headroom the earlier calibration carried, and still a
+ * fifth of what losing the window entirely would produce here.
+ *
+ * Worth carrying to M13: the phone sits at 28 against §6.2's "10-20", so if the
  * overscan is tuned, that is the case to tune for.
  *
- * The feed is 207 pins, which is as deep as this app currently goes. The plan
- * asked for a 2,000-pin fixture; `find-window.test.ts` covers that depth in Node
- * where it costs nothing, and generating 2,000 pins here would mean fabricating
- * 1,800 photographs that no screen ever shows.
+ * **It walks a topic, not the home feed, and that changed at M10.** The library
+ * became 2,582 artworks, and loading all of it in a browser is 65 scroll-and-
+ * fetch rounds before the first measurement — minutes of suite time for depth
+ * that changes nothing about the window. `Water` is the smallest topic at ~345
+ * rows: deeper than the 207-pin fixture this was written against, loaded in nine
+ * rounds, and *fully* loaded, which is what keeps the 21 samples below stable —
+ * on a partly loaded feed, sampling near the bottom triggers another fetch and
+ * the wall grows under the measurement.
+ *
+ * `find-window.test.ts` covers 2,000 tiles in Node, where depth costs nothing.
  */
 
 const BUDGET = MOUNT_BUDGET;
+/** The smallest topic: enough depth to mean something, few enough to load. */
+const FEED = "water";
+const PATH = `/topic/${FEED}`;
 
 test("mounts no more than the budget at any depth", async ({ page }) => {
-  await gotoWall(page, 1440);
+  await gotoWall(page, 1440, { path: PATH });
 
   // **Load the whole feed first, then sample.** An earlier version scrolled and
   // sampled in one loop, waiting two frames for each append — and a round trip
@@ -65,7 +77,7 @@ test("mounts no more than the budget at any depth", async ({ page }) => {
   // this version fails, that one did not.
   const total = await appendToEnd(page);
   expect(total, "the feed did not get long enough to mean anything").toBe(
-    FIXTURE_PINS.length,
+    await feedTotal(`kind=topic&topic=${FEED}`),
   );
 
   // From 1/20 rather than 0: the page is already at the top after
@@ -96,7 +108,7 @@ test("keeps the scrollbar honest while tiles are unmounted", async ({
   // mounted. If it shrank to the window, the scrollbar would jump on every
   // scroll and the document would end somewhere other than the feed does — the
   // classic virtualisation failure, and one that looks like a browser bug.
-  await gotoWall(page, 1440);
+  await gotoWall(page, 1440, { path: PATH });
   await appendToEnd(page);
 
   const atEnd = await wallHeight(page);

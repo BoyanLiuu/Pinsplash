@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
-import { FIXTURE_PINS } from "@/lib/fixtures/pins";
 import { pageSizeFor } from "@/lib/feed/page-size";
 import { columnsForViewport } from "@/lib/masonry/breakpoints";
 
 import {
   appendToEnd,
+  feedTotal,
   feedEnd,
   feedLoading,
   gotoWall,
@@ -108,9 +108,23 @@ test("continues the feed on a viewport taller than the wall", async ({
     return route.continue();
   });
 
-  await page.setViewportSize({ width: 1440, height: 2600 });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await page.locator(".masonry-tile").first().waitFor();
+
+  /**
+   * **The viewport is grown to fit the wall, rather than a height written here.**
+   * It was `2600`, measured against the stock-photograph fixture; artworks are
+   * taller on average, so the same forty tiles at 1440 px now stack past 2600
+   * and the premise below read as false — the fix working, reported as the
+   * test's own setup failing.
+   *
+   * The column count follows the *width*, which does not change, so growing the
+   * height cannot relayout the wall. And a resize fires no scroll event, which
+   * is the condition under test.
+   */
+  const fits = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: 1440, height: fits + 200 });
 
   // Nothing to scroll: the whole first page fits on this screen, so no scroll
   // event can ever fire.
@@ -153,18 +167,27 @@ test("continues from the server's cursor, at the column count's page size", asyn
   );
 });
 
-test("reaches the end of the library, and says so", async ({ page }) => {
-  await gotoWall(page, WIDTH);
+test("reaches the end of a feed, and says so", async ({ page }) => {
+  /**
+   * **A topic, not the home feed, since M10.** The end of the *library* is 2,582
+   * rows away — 65 scroll-and-fetch rounds, minutes of suite time — and what is
+   * under test is the end of a feed: that `mergePins` and the keyset cursor
+   * agree over a whole feed, and that the reader is told when it stops. `Water`
+   * is the smallest topic and ends after nine rounds.
+   */
+  await gotoWall(page, WIDTH, { path: "/topic/water" });
   // `appendToEnd` waits for the wall to actually grow rather than for a fixed
   // delay, which is what stops this from reading a slow response as the end of
   // the feed, and returns `aria-setsize` — the feed's real total, which is exact
   // once the feed is exhausted and `-1` before that.
   const total = await appendToEnd(page);
 
-  // Every pin in the fixture, exactly once — which is `mergePins` and the keyset
-  // cursor agreeing over the whole feed rather than over two pages. Read from
-  // `aria-setsize`, because the DOM now holds a window rather than the feed.
-  expect(total).toBe(FIXTURE_PINS.length);
+  // Every artwork of that topic, exactly once — `mergePins` and the keyset
+  // cursor agreeing over a whole feed rather than over two pages. The total
+  // comes from the server (`feedTotal` walks `/api/feed`), not from a number
+  // written here that a re-ingest would move; it is read from `aria-setsize`,
+  // because the DOM holds a window rather than the feed.
+  expect(total).toBe(await feedTotal("kind=topic&topic=water"));
 
   // And the reader is told, rather than left scrolling at a wall that has
   // quietly stopped growing.
