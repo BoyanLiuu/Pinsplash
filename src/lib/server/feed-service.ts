@@ -1,5 +1,6 @@
 import { cache } from "react";
 
+import type { Counter, PinCounts } from "@/lib/counts/schema";
 import { db } from "@/lib/db/client";
 import { decodeCursor, encodeCursor } from "@/lib/feed/cursor";
 import { altTextFor } from "@/lib/feed/pin";
@@ -434,15 +435,75 @@ export const countFeed = cache(async (query: FeedQuery): Promise<number> => {
   return Number(count);
 });
 
-export const getPin = async (id: string): Promise<Pin | null> => {
-  const records = await db.$queryRaw<PhotoRecord[]>(Prisma.sql`
-    SELECT ${COLUMNS}, 0 AS "sort_key"
+/**
+ * One pin and its counters, in one query.
+ *
+ * **This replaced `getPin`**, which M1 listed as a final signature and which the
+ * detail view was its only caller of. The counters must not cost a second round
+ * trip — `views` and `downloads` are columns of the row being fetched anyway
+ * (M10b's whole argument for putting them on the detail view at all) — and a
+ * `getPin` left beside this one would be an export with no callers inviting
+ * exactly that second query.
+ */
+export const getPinWithCounts = async (
+  id: string,
+): Promise<{ pin: Pin; counts: PinCounts } | null> => {
+  const records = await db.$queryRaw<(PhotoRecord & PinCounts)[]>(Prisma.sql`
+    SELECT ${COLUMNS}, p."views", p."downloads", 0 AS "sort_key"
       FROM pinsplash."photos" p
      WHERE p."id" = ${id}
      LIMIT 1
   `);
   const record = records.at(0);
-  return record ? toPin(rowOf(record)) : null;
+  if (!record) return null;
+  return {
+    pin: toPin(rowOf(record)),
+    counts: { views: record.views, downloads: record.downloads },
+  };
+};
+
+/**
+ * Add one to a counter, for an image that exists.
+ *
+ * **The one function in this file that is not raw SQL, on purpose.** Everything
+ * else here needs an expression Prisma's builder cannot produce — the keyset
+ * comparison on a pair, `ts_rank` over a weighted `tsvector`, tag overlap with
+ * `INTERSECT`. An increment by primary key needs none of that, and the builder
+ * means the field is named by the generated model rather than interpolated into
+ * a statement. That is worth having because `/api/counts` is the app's one
+ * unauthenticated write.
+ *
+ * **The `data` object is chosen by a conditional, not built with a computed
+ * key**, and a review is why: `{ [counter]: … }` over a *union*-typed key infers
+ * an index signature, so the generated types checked nothing and a comment
+ * claiming otherwise was false.
+ *
+ * Be precise about what the conditional buys, since the measurement showed the
+ * obvious reading is wrong too: it does **not** make the compiler reject a bad
+ * `counter` — the `else` branch would simply increment `downloads`. What it
+ * guarantees is that *no string from anywhere* can become a field name, because
+ * both branches are written-out literals the generated types verify. Which
+ * counter a caller may ask for is decided at the boundary, by the zod enum in
+ * `lib/counts/schema.ts`.
+ *
+ * **`updateMany`, not `update`**, and that is the whole reason an unknown id is
+ * a no-op rather than an error: `update` throws `P2025` for a row that is not
+ * there, which the route would have to catch and translate. `updateMany`
+ * matches nothing, changes nothing, creates nothing, and tells the caller
+ * nothing about what the library holds. Uploads land here too — they have no
+ * row until M11a — and are the same no-op.
+ */
+export const bumpCounter = async (
+  id: string,
+  counter: Counter,
+): Promise<void> => {
+  await db.photo.updateMany({
+    where: { id },
+    data:
+      counter === "views"
+        ? { views: { increment: 1 } }
+        : { downloads: { increment: 1 } },
+  });
 };
 
 /**

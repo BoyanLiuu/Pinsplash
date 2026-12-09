@@ -37,6 +37,24 @@ import {
 export const AIC_ORIGIN = "https://www.artic.edu";
 
 /**
+ * The referrer policy every request for a pin's bytes carries.
+ *
+ * **Here for the same reason `AIC_ORIGIN` is here** — this module calls itself
+ * the one that knows where a pin's image bytes live, and its own comment records
+ * what per-file copies of the origin cost: a change meant to be one branch
+ * failing "inside the image path, pointing at the image path". The policy is the
+ * same kind of fact.
+ *
+ * The museum's CDN answers a foreign `Referer` with `403 text/html` — measured
+ * in `tile-image.tsx` and again on 9 December 2026 against the download path,
+ * which was the one request in the app not sending this and had therefore never
+ * saved a single file. `IMAGE_REQUEST_ATTRS` spreads it onto every `<img>` and
+ * preload; `use-download.ts` passes it to `fetch`, whose init key happens to be
+ * spelled the same.
+ */
+export const IMAGE_REFERRER_POLICY = "no-referrer" as const;
+
+/**
  * One row's ladder, from the widths a source serves and how it spells a URL.
  *
  * The two sources differ only in those two things: the widths they will answer,

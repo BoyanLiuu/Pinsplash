@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_PIN_ID_LENGTH } from "@/lib/feed/pin";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -185,13 +186,13 @@ export const createDeviceStore = <T>({
 
 /**
  * A pin id as stored: a non-empty string, short enough not to be someone else's
- * data.
- *
- * Ids are `source:id` — `unsplash:fVqKjePcClo`, `aic:23004` — so a bound of 200
- * is far above anything real and far below a pasted document.
+ * data. The bound is `MAX_PIN_ID_LENGTH`, which `lib/feed/pin.ts` owns and the
+ * counts endpoint reads too.
  */
 export const isStoredId = (value: unknown): value is string =>
-  typeof value === "string" && value.length > 0 && value.length <= 200;
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= MAX_PIN_ID_LENGTH;
 
 /**
  * A device store's read side.

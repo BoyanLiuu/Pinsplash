@@ -1,110 +1,58 @@
 "use client";
 
-import { Download } from "lucide-react";
-import { useRef, useState } from "react";
+import { ChevronDown, Download } from "lucide-react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { Pin } from "@/lib/feed/pin";
+import { downloadSizes, pixelSize } from "@/lib/images/download-sizes";
 import { rungs } from "@/lib/images/srcset";
+import { useImageDownload } from "@/lib/images/use-download";
 
 /**
- * Download the image, at the largest size that exists (`ux-8`, in part).
+ * Download the image (`ux-8`).
  *
- * **It downloads every image, which is new** (9 December 2026). There used to be
- * an obligation in the way: Unsplash's terms require pinging their download
+ * **It downloads every image, which was new on 9 December 2026.** There used to
+ * be an obligation in the way: Unsplash's terms require pinging their download
  * endpoint on *every* download of their photographs, the fixture had no endpoint
  * to ping, and so most of the library answered a press with an explanation
  * instead of a file. The artwork library is public domain and an upload is the
  * reader's own, so nobody is owed a notification and there is nothing to refuse.
+ * The three-state `direct | trigger | unavailable` capability that expressed all
+ * that is gone rather than hard-coded — a state with one value is not a state —
+ * and Appendix A.1 still holds: neither control below can tell where its image
+ * came from, and now has no reason to ask.
  *
- * The three-state capability that expressed all that — `direct | trigger |
- * unavailable` on the attribution — is gone rather than hard-coded, along with
- * the service function that computed it and this component's `aria-disabled`
- * branch. A state with one value is not a state. Appendix A.1 still holds: this
- * component cannot tell where its image came from, and now has no reason to
- * ask.
+ * **Two exports, because a tile and a panel are not the same control.**
+ * `DownloadButton` is one press that saves the largest size, which is what a
+ * 2 rem circle on a wall of forty tiles can honestly offer; `DownloadMenu` is
+ * `ux-8`'s list, which the prototype draws only on the detail view. A dropdown
+ * on a tile would be a menu nobody can aim at, and — measured by a review —
+ * putting a chevron inside `.tile-download` stacks it under the arrow, because
+ * that pill is a 2 rem grid cell sized for one glyph.
  *
- * Not yet the size *menu* `ux-8` draws — that is M10b, with the download
- * counter it increments. This is the control in its final place, downloading
- * the largest rung, so the header and the tile stop moving later.
+ * They share `useImageDownload`, so there is one fetch-and-save path and one
+ * place the counter fires. Two affordances, one behaviour — the same split
+ * `tile-actions.tsx` describes for Like and Save.
  */
-/** The three formats `checkFile` accepts, plus the AVIF rungs we emit. */
-const EXTENSION: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/avif": "avif",
-};
 
 export const DownloadButton = ({
   pin,
   className,
-  children,
 }: {
   pin: Pin;
   className?: string;
-  /** A label beside the icon, which the detail view's wider control has. */
-  children?: React.ReactNode;
 }) => {
-  /**
-   * In flight, so a second press is ignored.
-   *
-   * A ref and not state, because nothing renders it: it was `useState`, which
-   * re-rendered the control twice per press for pure bookkeeping and read as if
-   * a spinner were keyed off it. A review named it. `failed` below *is* state —
-   * the title reads it.
-   */
-  const busy = useRef(false);
-  /**
-   * The last attempt threw.
-   *
-   * **Because the alternative was an unhandled rejection and a dead button.**
-   * `void download()` swallowed nothing — it let the rejection escape to the
-   * window — and the reader saw a press that did precisely nothing, twice if
-   * they tried again. A review named it. Offline, a blocked CDN and a failed
-   * trigger ping all land here.
-   */
-  const [failed, setFailed] = useState(false);
-
-  const download = async () => {
-    if (busy.current) return;
-    busy.current = true;
-    setFailed(false);
-    try {
-      const largest = rungs(pin.images).at(-1);
-      if (largest === undefined) return;
-
-      // Fetched and saved rather than linked: a cross-origin `<a download>` is
-      // ignored by every browser, which would silently *navigate* to the image
-      // instead of saving it.
-      const blob = await fetch(largest.url).then((response) => response.blob());
-      const href = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = href;
-      // **The real format, not `.jpg` for everything.** An upload may be a PNG
-      // or a WebP — those are the three `checkFile` accepts — and a PNG saved as
-      // `.jpg` is a file that opens by luck and confuses every tool that trusts
-      // extensions. The blob knows what it is.
-      link.download = `${pin.id.replace(":", "-")}.${EXTENSION[blob.type] ?? "jpg"}`;
-      // **Appended, clicked, then removed on the next tick.** Both halves were
-      // wrong and a review measured them: a detached anchor's click is ignored
-      // outright by some browsers, and revoking the URL in the same tick as the
-      // click can cancel the download that was just starting. One `setTimeout`
-      // is the documented way to outlive it.
-      document.body.append(link);
-      link.click();
-      setTimeout(() => {
-        link.remove();
-        URL.revokeObjectURL(href);
-      }, 0);
-    } catch {
-      // Caught rather than reported upwards: there is nowhere above a tile
-      // control to put an error, and the one thing the reader needs is to know
-      // the press did not work and may be worth repeating.
-      setFailed(true);
-    } finally {
-      busy.current = false;
-    }
-  };
+  // `rungs`, not `downloadSizes`: this control shows no name, so naming every
+  // rung and discarding all but the last was work done forty times a page for
+  // nothing.
+  const largest = rungs(pin.images).at(-1);
+  const { download, failureTitle } = useImageDownload(pin);
 
   return (
     <button
@@ -113,11 +61,60 @@ export const DownloadButton = ({
       // Named after the image: forty controls called "Download" are forty
       // identical rows in a screen reader's element list.
       aria-label={`Download “${pin.altText}”`}
-      title={failed ? "That download did not finish. Try again." : undefined}
-      onClick={() => void download()}
+      title={failureTitle}
+      onClick={() => {
+        if (largest) void download(largest);
+      }}
     >
       <Download aria-hidden className="size-4" />
-      {children}
     </button>
+  );
+};
+
+export const DownloadMenu = ({
+  pin,
+  className,
+  children,
+}: {
+  pin: Pin;
+  className?: string;
+  /** The label beside the icon, which the detail view's wider control has. */
+  children?: React.ReactNode;
+}) => {
+  const sizes = downloadSizes(pin.images);
+  const { download, failureTitle } = useImageDownload(pin);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className={className}
+        aria-label={`Download “${pin.altText}”`}
+        title={failureTitle}
+      >
+        <Download aria-hidden className="size-4" />
+        {children}
+        <ChevronDown aria-hidden className="size-3.5 opacity-60" />
+      </DropdownMenuTrigger>
+
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuLabel className="font-normal text-muted-foreground">
+          Download
+        </DropdownMenuLabel>
+        {sizes.map((size) => (
+          <DropdownMenuItem
+            key={size.width}
+            className="justify-between gap-6"
+            onSelect={() => void download(size)}
+          >
+            <span>{size.name}</span>
+            {/* `tabular-nums` so the dimensions line up down the column rather
+                than wandering with the digits' own widths. */}
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {pixelSize(size)}
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };

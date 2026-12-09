@@ -2,15 +2,17 @@ import { DetailImage } from "@/components/detail-image";
 import { LikeButton } from "@/components/like-button";
 import Link from "next/link";
 
-import { DownloadButton } from "@/components/download-button";
+import { DownloadMenu } from "@/components/download-button";
 import { SaveToBoard } from "@/components/save-to-board";
 import { Skeleton } from "@/components/ui/skeleton";
+import { decimal } from "@/lib/format/counts";
 import { isTopic, topicLabel } from "@/lib/feed/topics";
 import { EMPTY_SEARCH, searchHref } from "@/lib/search/search-url";
 import { RecordView } from "@/components/record-view";
 import { RelatedWall } from "@/components/related-wall";
 import { ORIENTATION_LABEL, displayTitleFor } from "@/lib/feed/pin";
 import type { Attribution, Pin } from "@/lib/feed/pin";
+import type { PinCounts } from "@/lib/counts/schema";
 
 /**
  * One image's own view, shared by the overlay and the cold-load page (`ux-7`).
@@ -31,16 +33,16 @@ import type { Attribution, Pin } from "@/lib/feed/pin";
  * guidelines require — already baked into the row's URLs — and an artwork must
  * name its title, its artist and the museum, linking to the artwork's page.
  *
- * **What the prototype shows and this does not:** the download *menu* of sizes —
- * `ux-8`'s dropdown, with the counter it increments, which is M10b; the control
- * here downloads the largest rung — and camera and lens, which no row in this
- * library has, because Unsplash's photo lists carry no EXIF and fetching it
- * would be one request per photo (§3). Inventing fields the data does not hold
- * would make the view a mock-up of itself.
+ * **The list of things the prototype shows and this does not is now empty.**
+ * `ux-8`'s download menu and `ux-7`'s view and download figures arrived at M10b;
+ * Like, Save, tags and the "4 / 60" counter arrived on 8 December. What is
+ * deliberately *not* here is camera and lens, which the pivot to museum artwork
+ * settled rather than deferred: a painting has no EXIF, and the facts list shows
+ * the museum's own label instead.
  *
- * Like, Save, tags and the "4 / 60" counter were all on this list until
- * 8 December 2026, when they arrived. The counter is passed in rather than
- * rendered here — see `count`.
+ * Two things are passed in rather than rendered here. `count` is the overlay's
+ * "4 / 60" — see its note for the bundle that saves the cold page — and `counts`
+ * is the pair of figures, which only a route with a database row can supply.
  */
 /**
  * The detail's two-column grid, exported because its skeleton must match.
@@ -57,10 +59,22 @@ export const DETAIL_GRID =
 export const PhotoDetail = ({
   pin,
   related,
+  counts,
   count,
 }: {
   pin: Pin;
   related: readonly Pin[];
+  /**
+   * How often this image has been viewed and downloaded here (M10b).
+   *
+   * **Absent for an upload, which is the one caller that cannot have figures.**
+   * `UploadDetail` renders this same component for an image that lives in one
+   * browser tab and has no row until M11a — so there is nothing to count
+   * against, and the row is omitted rather than shown as two zeroes. A zero
+   * means "nobody has downloaded this yet", which would be a false statement
+   * about a photograph the reader added thirty seconds ago.
+   */
+  counts?: PinCounts;
   /**
    * The overlay's "4 / 60", passed in rather than rendered here.
    *
@@ -110,12 +124,14 @@ export const PhotoDetail = ({
           <LikeButton pinId={pin.id} alt={pin.altText} className="detail-like">
             <span className="text-sm font-medium">Like</span>
           </LikeButton>
-          <DownloadButton pin={pin} className="detail-download">
+          <DownloadMenu pin={pin} className="detail-download">
             Download
-          </DownloadButton>
+          </DownloadMenu>
         </div>
 
         {count}
+
+        <Activity counts={counts} />
 
         <TagRow tags={pin.tags} />
 
@@ -155,6 +171,47 @@ export const PhotoDetail = ({
 
     <RelatedWall pins={related} />
   </article>
+);
+
+/**
+ * Views and downloads, as `ux-7` draws them: a label above its figure.
+ *
+ * **Two columns, not the prototype's three.** The third is "Published", which
+ * was the date Unsplash's photographer posted the photograph. The museum has no
+ * equivalent — when the *work* was made is already in the facts list as `Date`,
+ * and `ingested_at` is the same afternoon for all 2,582 rows, so a column
+ * repeating one date for the whole library is noise wearing a heading.
+ *
+ * **Zero is shown, not hidden — for a row that has one.** Unlike `Fact`, a
+ * figure of zero is meaningful here: "0 downloads" is a true and useful thing to
+ * say about an artwork nobody has taken, where a missing row would read as a
+ * feature still loading. The columns are `NOT NULL DEFAULT 0`, so a stored image
+ * always has a number. An upload has no row at all, and that is the one case
+ * where the whole block is omitted.
+ */
+const Activity = ({ counts }: { counts?: PinCounts }) => {
+  // See the prop's own note: no row, no figures, no heading promising them.
+  if (!counts) return null;
+
+  return (
+    <dl className="mt-6 flex gap-10">
+      <Figure label="Views" value={counts.views} />
+      <Figure label="Downloads" value={counts.downloads} />
+    </dl>
+  );
+};
+
+/**
+ * One figure under its label, so the styling has one owner — as `Fact` does for
+ * a row of the facts list.
+ */
+const Figure = ({ label, value }: { label: string; value: number }) => (
+  <div>
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    {/* `tabular-nums` so a count that ticks up on reload does not shift the
+        column beside it. */}
+    <dd className="text-sm font-semibold tabular-nums">{decimal(value)}</dd>
+  </div>
 );
 
 /** One row of the facts list, so the label's styling has one owner. */

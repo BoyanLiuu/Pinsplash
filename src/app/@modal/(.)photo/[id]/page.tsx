@@ -107,6 +107,7 @@ const OverlayForParams = async ({
       <PhotoDetail
         pin={photo.pin}
         related={photo.related}
+        counts={photo.counts}
         count={<PhotoCount pinId={photo.pin.id} />}
       />
     </>

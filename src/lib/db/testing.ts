@@ -29,6 +29,28 @@ import pg from "pg";
 export const dbTestsEnabled = process.env.PINSPLASH_DB_TESTS === "1";
 
 /**
+ * Open a connection, run, and close it whatever happens.
+ *
+ * **Extracted so `lib/db/testing.ts` stays the one place the suite's connection
+ * handling lives** — which matters because this module is also where the
+ * shared-pooler constraint is written down. `withRollback` sits on it, and so
+ * does the counts route's test, which cannot use a transaction at all: that
+ * handler commits through the app's own pooled client, outside anything a test
+ * opens, so its fixture row has to be committed too and deleted afterwards.
+ */
+export const withClient = async <T>(
+  run: (client: pg.Client) => Promise<T>,
+): Promise<T> => {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    return await run(client);
+  } finally {
+    await client.end();
+  }
+};
+
+/**
  * Run a function inside a transaction that is **always rolled back**.
  *
  * Nothing these tests write is ever committed, which matters more than usual:
@@ -37,23 +59,21 @@ export const dbTestsEnabled = process.env.PINSPLASH_DB_TESTS === "1";
  * failing assertion throws — and a cleanup that only runs on success is a
  * cleanup that is missing exactly when it is needed.
  */
-export const withRollback = async <T>(
+export const withRollback = <T>(
   run: (client: pg.Client) => Promise<T>,
-): Promise<T> => {
-  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  try {
-    await client.query("BEGIN");
-    return await run(client);
-  } finally {
-    // `ROLLBACK` even after an error, and `RESET ROLE` first in case a test
-    // left the session as `anon` — a rollback issued as a role with no rights
-    // to this schema is its own confusing failure.
-    await client.query("RESET ROLE").catch(() => {});
-    await client.query("ROLLBACK").catch(() => {});
-    await client.end();
-  }
-};
+): Promise<T> =>
+  withClient(async (client) => {
+    try {
+      await client.query("BEGIN");
+      return await run(client);
+    } finally {
+      // `ROLLBACK` even after an error, and `RESET ROLE` first in case a test
+      // left the session as `anon` — a rollback issued as a role with no rights
+      // to this schema is its own confusing failure.
+      await client.query("RESET ROLE").catch(() => {});
+      await client.query("ROLLBACK").catch(() => {});
+    }
+  });
 
 /** A complete, valid row, so each test varies exactly one thing. */
 export const validPhoto = (over: Record<string, unknown> = {}) => ({

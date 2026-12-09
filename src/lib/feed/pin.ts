@@ -1,6 +1,18 @@
 import type { ColorBucket } from "@/lib/search/colors";
 
 /**
+ * The longest a pin id can be, wherever one is read from outside the app.
+ *
+ * Ids are `source:id` — `aic:23004`, `upload:k3f9…` — so 200 is far above
+ * anything real and far below a pasted document. **One owner, because it is one
+ * decision about the id's shape**: the device store validates stored ids against
+ * it (`isStoredId`) and `POST /api/counts` bounds its body with it, and those two
+ * disagreeing about what a pin id is would put the public-facing copy out of step
+ * with the private one.
+ */
+export const MAX_PIN_ID_LENGTH = 200;
+
+/**
  * Which library an image came from. Only `resolve-images.ts` may branch on it.
  *
  * **`unsplash` is gone and `upload` is named** (9 December 2026). The migration

@@ -897,15 +897,6 @@
   background: var(--secondary);
 }
 
-/* A download that cannot happen yet: an Unsplash photograph with no trigger URL
- * in the fixture. Readable and reachable, and not inviting a press that does
- * nothing — `aria-disabled` rather than `disabled`, as elsewhere. */
-.tile-download[aria-disabled="true"],
-.detail-download[aria-disabled="true"] {
-  opacity: 0.45;
-  cursor: default;
-}
-
 /* The search field's dropdown (`ux-9`).
  *
  * The wrapper positions the panel, and it owns the field's width: the frame used

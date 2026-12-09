@@ -59,5 +59,11 @@ const PhotoForParams = async ({
   // overlay came to hand-copy this page's copy in the first place.
   if (!photo) return <MissingPhoto withFeedLink />;
 
-  return <PhotoDetail pin={photo.pin} related={photo.related} />;
+  return (
+    <PhotoDetail
+      pin={photo.pin}
+      related={photo.related}
+      counts={photo.counts}
+    />
+  );
 };

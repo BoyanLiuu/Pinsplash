@@ -1,3 +1,4 @@
+import { IMAGE_REFERRER_POLICY } from "@/lib/images/resolve-images";
 import {
   COLUMN_BREAKPOINTS,
   PAGE_PADDING_BREAKPOINTS,
@@ -137,14 +138,14 @@ export const OVERLAY_TILE_SIZES = sizesFor(
  *
  * `auto`, not `high`: the preloads already put the first screen first, and
  * marking ten images `high` only makes them compete with each other and with
- * the stylesheet. `no-referrer` because the museum's CDN answers a foreign
- * `Referer` with `403 text/html` — see `tile-image.tsx` for the measurement —
- * and not telling an image CDN which page a reader is on is the better default
- * anyway.
+ * the stylesheet. The referrer policy comes from `IMAGE_REFERRER_POLICY` in
+ * `resolve-images.ts`, which owns it along with the image origin: the museum's
+ * CDN answers a foreign `Referer` with `403 text/html`, and not telling an image
+ * CDN which page a reader is on is the better default anyway.
  */
 export const IMAGE_REQUEST_ATTRS = {
   fetchPriority: "auto",
-  referrerPolicy: "no-referrer",
+  referrerPolicy: IMAGE_REFERRER_POLICY,
 } as const;
 
 /**
