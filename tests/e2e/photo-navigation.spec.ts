@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { gotoWall, openOverlay, openWall } from "./helpers/wall";
+import { gotoWall, openOverlay, openWall, waitForWall } from "./helpers/wall";
 
 /**
  * Opening an image from the wall.
@@ -139,4 +139,57 @@ test("a cold load of a photo URL has no overlay over the page", async ({
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator('[role="dialog"]')).toHaveCount(0);
   await expect(page.locator(".photo-nav")).toHaveCount(0);
+});
+
+test("a tag in the overlay navigates out of it, and the overlay goes", async ({
+  page,
+}) => {
+  /**
+   * **The bug, in Boyan's words: "when we click the tag, city, we should also
+   * close the modal" (9 December 2026, with a screenshot of `/topic/cities`
+   * under a photograph that would not leave).**
+   *
+   * It is a property of parallel routes rather than of the chip: Next keeps a
+   * slot's last render across a soft navigation *away* from it — `default.tsx`
+   * applies to a slot with no state, which means a hard load, not a click — so
+   * the overlay stayed mounted over a feed it no longer belonged to. Every
+   * internal link inside the overlay that leaves `/photo/*` had it, so the fix
+   * is in `PhotoOverlay` and this spec drives the chip because that is where it
+   * was found.
+   *
+   * The reopen is asserted in the same test on purpose. The first fix put the
+   * URL watch *inside* `DialogContent`, where Radix unmounts it with the panel —
+   * so the overlay closed correctly and then could never open again, and a test
+   * that stopped at the first assertion would have called that a pass.
+   */
+  await gotoWall(page, WIDTH, { path: "/topic/cities" });
+  await openOverlay(page);
+
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("link", { name: "Cities" }).click();
+
+  await expect(page).toHaveURL(/\/topic\/cities$/);
+  // **Not visible**, rather than absent from the DOM. Radix keeps a closed
+  // panel mounted until its exit animation ends, so a count of zero is a race
+  // on the animation — and what the reader cares about is whether a photograph
+  // is still over their feed.
+  await expect(panel).not.toBeVisible();
+  await expect(page.locator('[data-slot="dialog-overlay"]')).not.toBeVisible();
+  await waitForWall(page);
+
+  /**
+   * And the feed underneath is usable again — which is the assertion that would
+   * have caught a lingering backdrop swallowing every press.
+   *
+   * It opens a *different* photograph on purpose. Re-opening the one just
+   * exited is the known dead click recorded in `photo-overlay.tsx`: the router
+   * still holds that photo in the slot, so the navigation is a no-op. Asserting
+   * the working case keeps this test about the fix rather than about the
+   * residue.
+   */
+  const other = page
+    .locator('[data-wall="feed"] .masonry-tile .tile-link')
+    .nth(1);
+  await other.click();
+  await expect(panel).toBeVisible();
 });
