@@ -13,7 +13,7 @@ import { belongsInFeed } from "@/lib/feed/upload-placement";
  * them it decides the feed tab, so this is the function that has to mean it.
  */
 
-const upload = { id: "upload:1", topic: "coast" } as Pin;
+const upload = { id: "upload:1", tags: ["coast"] } as unknown as Pin;
 
 describe("belongsInFeed", () => {
   it("puts an upload at the front of the editorial feed", () => {

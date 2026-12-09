@@ -38,7 +38,12 @@ for (const { width, height, rail } of WIDTHS) {
     // `display: none` so it is not in the accessibility tree either.
     await expect(nav).toHaveCount(1);
     await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Search" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Boards" })).toBeVisible();
+    // **Search is not in the rail and the field is the reason.** The rail's
+    // Search item pointed at the landing, and with that page gone it would
+    // bounce the reader home — so searching is the field, which is in this
+    // header on every page and at every width.
+    await expect(nav.getByRole("link", { name: "Search" })).toHaveCount(0);
     await expect(
       page.getByRole("searchbox", { name: "Search photos" }),
     ).toBeVisible();
@@ -64,13 +69,13 @@ for (const { width, height, rail } of WIDTHS) {
       "aria-current",
       "page",
     );
-    await expect(nav.getByRole("link", { name: "Search" })).not.toHaveAttribute(
+    await expect(nav.getByRole("link", { name: "Likes" })).not.toHaveAttribute(
       "aria-current",
       "page",
     );
 
-    await page.goto("/search");
-    await expect(nav.getByRole("link", { name: "Search" })).toHaveAttribute(
+    await page.goto("/likes");
+    await expect(nav.getByRole("link", { name: "Likes" })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -89,7 +94,10 @@ test("the content is inset by the page padding, clear of the rail", async ({
   // `globals.css`, and this is the only thing measuring the CSS side of it.
   const width = 1440;
   await page.setViewportSize({ width, height: 900 });
-  await page.goto("/search");
+  // **With a query**, because `/search` with none redirects home now — and the
+  // `h1` this measures was the landing's. The results page's own `h1` is the
+  // query, in the same place.
+  await page.goto("/search?q=sea");
 
   const main = page.locator("main#view");
   const mainBox = await main.boundingBox();

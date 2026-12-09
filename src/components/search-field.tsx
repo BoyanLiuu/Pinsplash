@@ -44,7 +44,18 @@ export const SearchFieldFrame = ({
   <form
     action="/search"
     role="search"
-    className="relative max-w-xl flex-1"
+    /**
+     * **Positioning only; the width belongs to the parent.** It used to carry
+     * `max-w-xl flex-1` as the header bar's flex child — then `SearchSuggest`
+     * wrapped it in a `div` that needs the same two, because the panel is
+     * positioned against that wrapper. Two reviews found the same thing
+     * independently: `36rem` and `max-w-xl` are the same number written in two
+     * languages, and whichever one you edited, nothing moved.
+     *
+     * `PlainSearchForm` below restores them at its own call site, because it is
+     * rendered bare as `/search`'s streaming fallback.
+     */
+    className="relative w-full"
     {...form}
   >
     <Search
@@ -64,7 +75,10 @@ export const SearchFieldFrame = ({
  * input instead, and uses this as that input's fallback.
  */
 export const PlainSearchForm = () => (
-  <SearchFieldFrame>
+  // The sizing the wrapper would otherwise give it: this one has no wrapper, and
+  // a full-bar-width field for the moment before the stream lands is exactly the
+  // jump `hydration-no-shift.spec.ts` exists to catch.
+  <SearchFieldFrame className="relative max-w-xl flex-1">
     <Input {...SEARCH_INPUT_PROPS} />
   </SearchFieldFrame>
 );

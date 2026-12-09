@@ -17,13 +17,10 @@ const file = (name: string, type: string, size: number) =>
   ({ name, type, size }) as File;
 
 describe("checkFile", () => {
-  it("accepts the four formats the library already serves", () => {
-    for (const type of [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/avif",
-    ]) {
+  it("accepts the three formats a person is likely to have", () => {
+    // PNG is the one that matters least obviously and most in practice: a
+    // screenshot is a PNG, and it is the commonest upload no camera produced.
+    for (const type of ["image/jpeg", "image/png", "image/webp"]) {
       expect(checkFile(file("photo", type, 1_000)), type).toBeNull();
     }
   });
@@ -31,7 +28,14 @@ describe("checkFile", () => {
   it("rejects what is not one of them, and names the file", () => {
     // SVG deliberately among them: it is a document that can carry script, and
     // nothing downstream could give it a sensible pixel size.
-    for (const type of ["image/svg+xml", "image/gif", "text/plain", ""]) {
+    // AVIF among them now: we *emit* it, we do not take it.
+    for (const type of [
+      "image/avif",
+      "image/svg+xml",
+      "image/gif",
+      "text/plain",
+      "",
+    ]) {
       const rejection = checkFile(file("notes.txt", type, 1_000));
       expect(rejection?.reason, type).toBe("type");
       expect(rejection?.detail, type).toContain("notes.txt");

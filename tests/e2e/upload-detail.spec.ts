@@ -29,6 +29,10 @@ const upload = async (page: Page) => {
   await page.goto("/upload");
   await choose(page, TEAL_PNG);
   await page.getByLabel("Alt text").fill(ALT);
+  // **Tagged with a topic slug**, which is how an upload reaches a feed tab
+  // since the picker was dropped on 8 December — and therefore the only way it
+  // has related images to show.
+  await page.getByLabel(/^Tags/).fill("forest, teal");
   await page.getByRole("button", { name: "Add to the feed" }).click();
   await waitForWall(page);
   const id = await page

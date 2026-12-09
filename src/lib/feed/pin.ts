@@ -1,7 +1,5 @@
 import type { ColorBucket } from "@/lib/search/colors";
 
-import type { Topic } from "./topics";
-
 /** Which library an image came from. Only `resolve-images.ts` may branch on it. */
 export type Source = "unsplash" | "aic";
 
@@ -54,6 +52,30 @@ export type Attribution = {
   creatorUrl: string | null;
   /** The image's page on the source's site. */
   url: string;
+  /**
+   * Whether this image may be downloaded, and what we owe the source if it is.
+   *
+   * **Three states, because a URL plus `null` was only two.** This was
+   * `downloadTriggerUrl: string | null`, and `null` meant two different things —
+   * "nobody to notify" (an upload, a public-domain artwork) and "someone we must
+   * notify and cannot yet" (an Unsplash photograph before M10 collects the
+   * endpoint). The component was left to tell them apart, and the way it did
+   * that was to read the `unsplash:` prefix off the id: provenance inferred
+   * above the service layer, which is the one thing the note below this type
+   * forbids. A review caught it.
+   *
+   * Unsplash's terms require a call to `links.download_location` on *every*
+   * download of one of their photographs, so `trigger` is an obligation rather
+   * than a feature. `unavailable` is every Unsplash row in the fixture today —
+   * the ingest never collected the endpoint, so those photographs cannot be
+   * downloaded from here, which is the compliant failure rather than the
+   * convenient one. **M10 populates it before deploy** and this field flips to
+   * `trigger` with no change above the service.
+   */
+  download:
+    | { kind: "direct" }
+    | { kind: "trigger"; url: string }
+    | { kind: "unavailable" };
 };
 
 /**
@@ -80,7 +102,18 @@ export type Pin = {
   width: number;
   height: number;
   orientation: Orientation;
-  topic: Topic;
+  /**
+   * Every tag this image carries, including the topic slugs it was found under.
+   *
+   * **A topic is a tag** (8 December 2026). The nine in `topics.ts` stay in code
+   * as labels and seed queries — a curated view over the tag space — so a topic
+   * tab is a containment check rather than an equality. An image may honestly
+   * belong to two topics, and an upload lands under a tab by being tagged
+   * rather than by filling in a picker.
+   *
+   * Lowercased and trimmed; capped at ten per image for an upload.
+   */
+  tags: readonly string[];
   /** WebP or source-chosen format. Always present, always at least one rung. */
   images: ImageSet;
   /**
@@ -123,7 +156,10 @@ export type PhotoRow = {
   cdnKey: string | null;
   orientation: Orientation;
   colorBucket: ColorBucket;
-  topic: Topic;
+  /** Every tag, including the topic slugs the row was ingested under. */
+  tags: readonly string[];
+  /** Unsplash rows only, and null until M10 collects it. See `Attribution`. */
+  downloadTriggerUrl?: string | null;
   /** Unique. The fixed order of the Editorial and topic feeds. */
   feedRank: number;
 };

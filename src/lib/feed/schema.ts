@@ -214,7 +214,13 @@ export const pinSchema = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   orientation: orientationSchema,
-  topic: topicSchema,
+  /**
+   * **Tags, not a single topic** (8 December 2026). Validated as non-empty
+   * strings rather than against the nine slugs: a tag may be anything an
+   * uploader typed, and only *some* tags are topic slugs. The tab's own slug is
+   * still `topicSchema`, because a tab is one of nine.
+   */
+  tags: z.array(z.string().min(1)).readonly(),
   images: imageSetSchema,
   avifImages: imageSetSchema.optional(),
   attribution: z.object({
@@ -222,6 +228,15 @@ export const pinSchema = z.object({
     creator: z.string().nullable(),
     creatorUrl: z.string().url().nullable(),
     url: z.string().url(),
+    // Null for every row until M10 collects it. A URL, not a free string: it is
+    // fetched, so a malformed one would be a request to nowhere.
+    // The same three states as `Attribution["download"]`, so a pin that crossed
+    // the wire and one built in the browser are the same object.
+    download: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("direct") }),
+      z.object({ kind: z.literal("trigger"), url: z.string().url() }),
+      z.object({ kind: z.literal("unavailable") }),
+    ]),
   }),
 });
 

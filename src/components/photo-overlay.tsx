@@ -1,15 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 
 import { FEED_WALL } from "@/components/masonry";
+import { PhotoNav } from "@/components/photo-nav";
 import { photoHref } from "@/lib/feed/photo-href";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 /**
  * The detail view drawn over the still-mounted feed (`ux-7`).
@@ -33,18 +29,28 @@ import {
  * the tile is focused explicitly, and `onCloseAutoFocus` is prevented so the two
  * do not fight.
  */
-export const PhotoOverlay = ({
-  pinId,
-  title,
-  children,
-}: {
-  /** The pin this overlay is showing, so its tile can be found again. */
-  pinId: string;
-  /** The dialog's accessible name — a dialog without one announces as "dialog". */
-  title: string;
-  children: React.ReactNode;
-}) => {
+export const PhotoOverlay = ({ children }: { children: React.ReactNode }) => {
   const router = useRouter();
+
+  /**
+   * The pin on screen, from the router rather than from the URL.
+   *
+   * **Because this component lives in a layout, above the part that changes.**
+   * Stepping prev/next used to unmount the whole dialog and mount a new one, and
+   * a layout cannot be handed the id as a prop without awaiting `params` — which
+   * under `cacheComponents` makes the layout dynamic and needs a `Suspense`
+   * above the dialog, which is the remount problem again one level up.
+   *
+   * `useSelectedLayoutSegment` is the right question: this layout sits directly
+   * above `[id]`, so the selected segment *is* the id. An intermediate version
+   * parsed `usePathname()` instead — which hardcoded the `/photo/` shape in a
+   * component (`photo-href.ts` exists so exactly three places agree on it), was
+   * URL data and so needed its own `Suspense`, and would have read
+   * `/photo/x/edit` as the id `x/edit` the day a sub-route appeared. A review
+   * caught all three.
+   */
+  const segment = useSelectedLayoutSegment();
+  const pinId = decodeURIComponent(segment ?? "");
 
   /**
    * Close once per opening, without keeping a flag.
@@ -147,9 +153,19 @@ export const PhotoOverlay = ({
         // **Both `max-w-6xl` classes are needed**, which reads like a mistake:
         // the unprefixed one replaces shadcn's own `max-w-[calc(100%-2rem)]` and
         // the `sm:` one beats its `sm:max-w-lg`, and `tailwind-merge` keeps the
-        // last of each. Measured: the panel is `min(96vw, 1152px)` at 1600, 900
-        // and 500 px, which is what `OVERLAY_TILE_SIZES` promises the browser.
-        className="h-[92vh] w-[96vw] max-w-6xl gap-0 overflow-y-auto px-[var(--pad)] py-0 sm:max-w-6xl"
+        // last of each. The panel is `min(88vw, 1152px)`, which is what
+        // `OVERLAY_TILE_SIZES` promises the browser — the two must change
+        // together or every related thumbnail fetches the wrong rung.
+        //
+        // **88vw, not 96vw** (Boyan, 8 December 2026): the prev/next chevrons
+        // sit *outside* the panel, so there has to be backdrop to put them on.
+        //
+        // **The scroll moved to an inner element.** It was on this box, and
+        // `overflow-y: auto` makes the other axis `auto` too — so anything
+        // positioned outside the panel was clipped, which is what kept the
+        // chevrons inside it. This box now only positions and paints; its child
+        // scrolls.
+        className="h-[92vh] w-[88vw] max-w-6xl gap-0 px-0 py-0 sm:max-w-6xl"
         onCloseAutoFocus={(event) => {
           /**
            * **On the next frame, not in this handler.**
@@ -184,11 +200,17 @@ export const PhotoOverlay = ({
           });
         }}
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogDescription className="sr-only">
-          The full image, its credit, and related photographs.
-        </DialogDescription>
-        {children}
+        {/* Outside the scrolling child and inside the dialog, which is the
+            only arrangement that gets both things we need: not clipped by the
+            panel's overflow, and inside Radix's focus scope so Tab reaches it
+            and the modal does not `aria-hidden` it. */}
+        <PhotoNav pinId={pinId} />
+
+        {/* The scrolling panel. It carries the horizontal padding, because
+            `PhotoDetail` has none of its own — on the cold page `AppShell`'s
+            `<main>` supplies it, and a component that padded itself would be
+            inset twice there. */}
+        <div className="h-full overflow-y-auto px-[var(--pad)]">{children}</div>
       </DialogContent>
     </Dialog>
   );

@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { MissingPhoto } from "@/components/missing-photo";
 import { UploadDetail } from "@/components/upload-detail";
-import { DETAIL_GRID, PhotoDetail } from "@/components/photo-detail";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PhotoDetail, PhotoDetailSkeleton } from "@/components/photo-detail";
 import { getPhotoView } from "@/lib/server/photo-view";
 import { isUploadId } from "@/lib/uploads/id";
 
@@ -29,7 +28,7 @@ import { isUploadId } from "@/lib/uploads/id";
 export default function PhotoPage({ params }: PageProps<"/photo/[id]">) {
   return (
     <AppShell>
-      <Suspense fallback={<PhotoDetailFallback />}>
+      <Suspense fallback={<PhotoDetailSkeleton />}>
         <PhotoForParams params={params} />
       </Suspense>
     </AppShell>
@@ -62,21 +61,3 @@ const PhotoForParams = async ({
 
   return <PhotoDetail pin={photo.pin} related={photo.related} />;
 };
-
-/**
- * The two-column layout with the image's space reserved.
- *
- * Matches `PhotoDetail`'s own grid, so nothing moves when the pin arrives — the
- * first version of this still described the single-column `max-w-3xl` layout
- * from M2 and shifted the whole page sideways on resolve.
- */
-const PhotoDetailFallback = () => (
-  <div className={DETAIL_GRID}>
-    <Skeleton className="aspect-[3/2] w-full rounded-lg" />
-    <div>
-      <Skeleton className="h-6 w-3/4" />
-      <Skeleton className="mt-6 h-4 w-1/2" />
-      <Skeleton className="mt-3 h-4 w-2/3" />
-    </div>
-  </div>
-);

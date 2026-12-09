@@ -103,6 +103,11 @@ export const TILE_SIZES = sizesFor(
  *
  * The column *count* still comes from the viewport, because that is what the
  * stylesheet's media queries ask about — only the width being divided changes.
+ *
+ * **88vw since 8 December 2026**, when the panel narrowed to leave backdrop for
+ * the prev/next chevrons. The number here and the panel's own width are one
+ * decision in two files: `photo-overlay.tsx` says so too, because a mismatch is
+ * invisible — every related thumbnail simply fetches a rung it does not need.
  */
 export const OVERLAY_TILE_SIZES = sizesFor(
   (viewportWidth) =>
@@ -113,7 +118,7 @@ export const OVERLAY_TILE_SIZES = sizesFor(
     // fetched the *largest* rung (measured: 1,080 px for a 208 px tile, which is
     // worse than the bug this was fixing). The padding is a number from the same
     // breakpoint table the stylesheet uses, so it can simply be written out.
-    `(min(96vw, 72rem) - ${2 * pagePaddingForViewport(viewportWidth)}px)`,
+    `(min(88vw, 72rem) - ${2 * pagePaddingForViewport(viewportWidth)}px)`,
 );
 
 /**

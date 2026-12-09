@@ -1,10 +1,10 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { AppShell } from "@/components/app-shell";
 import { FeedWall } from "@/components/feed-wall";
 import { FilterBar } from "@/components/filter-bar";
 import { FilterLink } from "@/components/filter-link";
-import { RecentSearches } from "@/components/recent-searches";
 import { RecordSearch } from "@/components/record-search";
 import { PlainSearchForm } from "@/components/search-field";
 import { SearchInput } from "@/components/search-input";
@@ -56,7 +56,6 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
     // server children being prerendered.
     <SearchIntentProvider>
       <AppShell
-        current="/search"
         // The fallback is the shell's own plain form, not a skeleton. Measured
         // with JavaScript disabled, a `Skeleton` here left the page with no
         // usable search box at all: the streamed field is in the HTML but stays
@@ -89,9 +88,24 @@ const SearchResults = async ({
   const state = readSearchState(await searchParams);
   const query = searchFeedQuery(state);
 
-  // Filters with no query is a reachable URL — clear the words but not the
-  // swatches — and it is not a search.
-  if (query === null) return <Landing />;
+  /**
+   * Filters with no query is a reachable URL — clear the words but not the
+   * swatches — and it is not a search, so it is not this page.
+   *
+   * **There is no search landing any more** (Boyan, 8 December 2026). It was a
+   * heading, a sentence about what search is for and the recent list: a screen
+   * a reader reached by clicking Search and had to leave again to do anything.
+   * The recents moved to the field's own dropdown, where they are offered on
+   * every page at the moment of deciding what to type, and what is left here is
+   * the results page. So an empty query goes home, which is the page that
+   * answers "show me photographs" best.
+   *
+   * The redirect is inside this boundary rather than at the top of the page,
+   * because reading `searchParams` above it would put the whole prerendered
+   * shell behind a request — §6.4's rule, and the reason this page streams in
+   * two pieces at all.
+   */
+  if (query === null) redirect("/");
 
   // **`Promise.all` buys nothing today, and is here for M10.** Measured: both
   // functions are synchronous CPU over an in-memory array, so they run in
@@ -164,18 +178,6 @@ const Empty = ({ state }: { state: SearchState }) => (
         Clear filters
       </FilterLink>
     ) : null}
-  </TextPanel>
-);
-
-/** The landing (`.slanding`): what search is for, and what this device has run. */
-const Landing = () => (
-  <TextPanel>
-    <h1 className="text-2xl font-semibold">Search</h1>
-    <p className="mt-2 text-sm text-muted-foreground">
-      Search the library by subject, place or mood. Filter by orientation and
-      colour once you have results.
-    </p>
-    <RecentSearches />
   </TextPanel>
 );
 

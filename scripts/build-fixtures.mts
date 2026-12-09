@@ -179,7 +179,7 @@ const unsplashRow = (photo: UnsplashPhoto, topic: Topic): PhotoRow | null => {
     cdnKey: null,
     orientation: orientationFor(photo.width, photo.height),
     colorBucket: colorBucketFor(photo.color),
-    topic,
+    tags: [topic],
     feedRank: 0,
   };
 };
@@ -283,7 +283,7 @@ const aicRow = (artwork: AicArtwork, topic: Topic): PhotoRow | null => {
     cdnKey: null,
     orientation: orientationFor(width, height),
     colorBucket: colorBucketFor(dominantColor),
-    topic,
+    tags: [topic],
     feedRank: 0,
   };
 };
@@ -464,11 +464,37 @@ const keepUpTo = <T,>(
   return kept;
 };
 
+/**
+ * What to search each source for, per topic.
+ *
+ * **It lives here because this is the only thing that reads it.** It was a pair
+ * of fields on `TOPICS`, in `src/lib/feed/topics.ts` — which the browser now
+ * imports for the search field's dropdown, so every page was shipping ingest
+ * configuration no browser can act on.
+ *
+ * The keywords differ per source on purpose: "fog forest" finds photographs; a
+ * museum catalogue answers better to the names of things it holds.
+ *
+ * `Record<Topic, …>` rather than a lookup with a fallback, so adding a tenth
+ * topic fails to compile here instead of quietly ingesting nothing for it.
+ */
+const TOPIC_QUERIES: Record<Topic, { unsplash: string; museum: string }> = {
+  forest: { unsplash: "fog forest", museum: "forest trees landscape" },
+  coast: { unsplash: "coast sea waves", museum: "seascape coast harbor" },
+  mountains: { unsplash: "mountains peaks", museum: "mountain landscape" },
+  cities: { unsplash: "city street architecture", museum: "city street view" },
+  interiors: { unsplash: "interior room design", museum: "interior room" },
+  still: { unsplash: "still life objects", museum: "still life" },
+  animals: { unsplash: "wild animals", museum: "animals birds" },
+  night: { unsplash: "night sky stars", museum: "night moon" },
+  people: { unsplash: "portrait people", museum: "portrait figure" },
+};
+
 const main = async () => {
   const rows = new Map<string, PhotoRow>();
 
   for (const topic of TOPICS) {
-    const photos = await unsplashPhotos(topic.unsplashQuery, 2);
+    const photos = await unsplashPhotos(TOPIC_QUERIES[topic.slug].unsplash, 2);
     const kept = keepUpTo(rows, photos, UNSPLASH_PER_TOPIC, (photo) =>
       unsplashRow(photo, topic.slug),
     );
@@ -477,7 +503,7 @@ const main = async () => {
 
   for (const topic of TOPICS) {
     const artworks = await aicArtworks(
-      topic.museumQuery,
+      TOPIC_QUERIES[topic.slug].museum,
       ARTWORKS_PER_TOPIC * 6,
     );
     const kept = keepUpTo(rows, artworks, ARTWORKS_PER_TOPIC, (artwork) =>

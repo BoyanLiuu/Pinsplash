@@ -8,6 +8,7 @@ import { BoardCover } from "@/components/board-cover";
 import { BoardFormDialog } from "@/components/board-form-dialog";
 import { FeedError, FeedLoading } from "@/components/feed-status";
 import { BOARD_WALL, Masonry } from "@/components/masonry";
+import { RememberOpenedFrom } from "@/components/remember-opened-from";
 import { DeadEnd } from "@/components/text-panel";
 import {
   AlertDialog,
@@ -227,54 +228,56 @@ const BoardDetail = ({ board }: { board: Board }) => {
           ) : pins.length === 0 ? (
             <MissingPhotos />
           ) : (
-            <Masonry
-              pins={pins}
-              paint={paint}
-              containerRef={null}
-              // The board's own count, not the rendered one: a slot held open
-              // for an undo is not a photograph, and announcing "6 of 6" for a
-              // five-photo board disagreed with the live region, which counts
-              // the store's list.
-              setSize={count}
-              label={`${board.name}, in the order you arranged`}
-              wall={BOARD_WALL}
-              actions={(pin) => (
-                <div className="tile-actions board-actions">
-                  <button
-                    type="button"
-                    className="board-handle"
-                    // The accessible name carries the photograph *and* the
-                    // instruction, because a handle labelled only "Reorder" is
-                    // a control with no stated effect.
-                    aria-label={`Reorder “${pin.altText}”. Press Space, then use the arrow keys.`}
-                    data-active={reorder.activeId === pin.id ? "" : undefined}
-                    {...reorder.handleProps(pin.id)}
-                  >
-                    <GripVertical aria-hidden className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    className="board-remove"
-                    onClick={() => remove(pin.id)}
-                  >
-                    <X aria-hidden className="size-4" />
-                    Remove
-                  </button>
-                </div>
-              )}
-              placeholder={(pin) =>
-                removed?.pinId === pin.id ? (
-                  <div className="board-removed">
-                    <p className="text-sm text-muted-foreground">
-                      Removed from this board
-                    </p>
-                    <Button variant="outline" size="sm" onClick={undo}>
-                      Undo
-                    </Button>
+            <RememberOpenedFrom pins={pins}>
+              <Masonry
+                pins={pins}
+                paint={paint}
+                containerRef={null}
+                // The board's own count, not the rendered one: a slot held open
+                // for an undo is not a photograph, and announcing "6 of 6" for a
+                // five-photo board disagreed with the live region, which counts
+                // the store's list.
+                setSize={count}
+                label={`${board.name}, in the order you arranged`}
+                wall={BOARD_WALL}
+                actions={(pin) => (
+                  <div className="tile-actions board-actions">
+                    <button
+                      type="button"
+                      className="board-handle"
+                      // The accessible name carries the photograph *and* the
+                      // instruction, because a handle labelled only "Reorder" is
+                      // a control with no stated effect.
+                      aria-label={`Reorder “${pin.altText}”. Press Space, then use the arrow keys.`}
+                      data-active={reorder.activeId === pin.id ? "" : undefined}
+                      {...reorder.handleProps(pin.id)}
+                    >
+                      <GripVertical aria-hidden className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      className="board-remove"
+                      onClick={() => remove(pin.id)}
+                    >
+                      <X aria-hidden className="size-4" />
+                      Remove
+                    </button>
                   </div>
-                ) : null
-              }
-            />
+                )}
+                placeholder={(pin) =>
+                  removed?.pinId === pin.id ? (
+                    <div className="board-removed">
+                      <p className="text-sm text-muted-foreground">
+                        Removed from this board
+                      </p>
+                      <Button variant="outline" size="sm" onClick={undo}>
+                        Undo
+                      </Button>
+                    </div>
+                  ) : null
+                }
+              />
+            </RememberOpenedFrom>
           )}
         </>
       )}

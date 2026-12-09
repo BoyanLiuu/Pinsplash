@@ -2,14 +2,14 @@
 
 import { ImagePlus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { TOPICS, type Topic } from "@/lib/feed/topics";
+import { TOPICS } from "@/lib/feed/topics";
 import {
   ACCEPT_ATTRIBUTE,
   MAX_ALT_TEXT,
@@ -20,6 +20,7 @@ import {
   measureImage,
 } from "@/lib/uploads/read-file";
 import { newUploadId, uploadSession, uploadToPin } from "@/lib/uploads/session";
+import { MAX_TAGS, normaliseTags } from "@/lib/uploads/tags";
 
 /**
  * Choose an image, describe it, and put it in the feed (M8c).
@@ -80,7 +81,7 @@ export const UploadView = () => {
     [],
   );
 
-  const take = async (file: File | undefined) => {
+  const take = useCallback(async (file: File | undefined) => {
     if (file === undefined) return;
 
     // A second choice replaces the first, so the first's URL goes now.
@@ -109,7 +110,37 @@ export const UploadView = () => {
     setRejection(null);
     held.current = read.value.url;
     setChosen(read.value);
-  };
+    // Every setter here is stable by React's contract and `held` is a ref, so
+    // this closes over nothing that changes.
+  }, []);
+
+  /**
+   * Paste an image straight onto the page (`Cmd`/`Ctrl`+`V`).
+   *
+   * **Because a screenshot is the commonest upload no camera produced**, and
+   * pasting is how a person uses one — the alternative is saving it to the
+   * desktop first so the file dialog has something to open. The handler goes
+   * through the same `take` as the picker and the drop target, so validation,
+   * measurement and the rejection messages are shared rather than a third copy.
+   *
+   * On the document rather than an input: there is nothing focused to paste
+   * *into* until a file has been chosen, and asking the reader to click
+   * somewhere first would defeat the point. Only while no image is chosen, so a
+   * paste into the alt-text field stays a paste.
+   */
+  useEffect(() => {
+    if (chosen !== null) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const file = [...(event.clipboardData?.items ?? [])]
+        .find((item) => item.kind === "file")
+        ?.getAsFile();
+      if (file === null || file === undefined) return;
+      event.preventDefault();
+      void take(file);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [chosen, take]);
 
   return (
     <div className="max-w-2xl py-6">
@@ -160,7 +191,7 @@ export const UploadView = () => {
             setRejection(null);
           }}
           submitting={adding}
-          onSubmit={({ altText, title, topic }) => {
+          onSubmit={({ altText, title, tags }) => {
             if (adding) return;
             setAdding(true);
             // The pin owns the URL from here; forgetting it is what stops the
@@ -172,7 +203,7 @@ export const UploadView = () => {
                 measured: chosen,
                 altText,
                 title,
-                topic,
+                tags,
               }),
             );
             // To the feed, because seeing it arrive as the first tile is the
@@ -247,7 +278,7 @@ const DropZone = ({
         {busy ? "Reading…" : "Choose an image"}
       </Label>
       <p className="text-sm text-muted-foreground">
-        or drag one here — JPEG, PNG, WebP or AVIF, up to 25 MB
+        or drag one here, or paste — JPEG, PNG or WebP, up to 25 MB
       </p>
     </div>
   );
@@ -263,16 +294,21 @@ const UploadForm = ({
   /** True once the image has been added and the navigation is in flight. */
   submitting: boolean;
   onCancel: () => void;
-  onSubmit: (values: { altText: string; title: string; topic: Topic }) => void;
+  onSubmit: (values: {
+    altText: string;
+    title: string;
+    tags: string[];
+  }) => void;
 }) => {
   const altId = useId();
   const titleId = useId();
-  const topicId = useId();
+  const tagsId = useId();
+  const tagsHintId = useId();
   const altHintId = useId();
 
   const [altText, setAltText] = useState("");
   const [title, setTitle] = useState("");
-  const [topic, setTopic] = useState<Topic>(TOPICS[0].slug);
+  const [tags, setTags] = useState("");
 
   const described = altText.trim().length > 0;
 
@@ -282,7 +318,7 @@ const UploadForm = ({
       onSubmit={(event) => {
         event.preventDefault();
         if (!described || submitting) return;
-        onSubmit({ altText: altText.trim(), title, topic });
+        onSubmit({ altText: altText.trim(), title, tags: normaliseTags(tags) });
       }}
     >
       {/**
@@ -353,25 +389,37 @@ const UploadForm = ({
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor={topicId}>Topic</Label>
-          {/* A plain `<select>`: nine fixed options, no search, no multi-select
-              — every reason to reach for a custom listbox is absent, and the
-              native one is better on a phone than anything we would build. */}
-          <select
-            id={topicId}
-            className="upload-select"
-            value={topic}
-            onChange={(event) => setTopic(event.target.value as Topic)}
-          >
-            {TOPICS.map(({ slug, label }) => (
-              <option key={slug} value={slug}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <p className="text-xs text-muted-foreground">
-            Which feed tab it belongs under. Every image in the library has
-            exactly one.
+          <Label htmlFor={tagsId}>
+            Tags{" "}
+            <span className="font-normal text-muted-foreground">
+              (optional)
+            </span>
+          </Label>
+          {/**
+           * **A free text field, not a picker of nine** (Boyan, 8 December
+           * 2026). A topic is a tag now, so tagging an image `coast` is what
+           * puts it under Coast — and asking someone to file their own
+           * photograph into a taxonomy built for ingesting stock photography
+           * was the weakest thing in M8c. Nobody photographing their kitchen
+           * thinks "this is Still life, slug `still`".
+           *
+           * No suggestions yet: the typeahead needs a corpus, which arrives
+           * with the database at M10. Until then this is the honest version of
+           * the question rather than a wrong one.
+           */}
+          <Input
+            id={tagsId}
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+            placeholder="teal, flat, test"
+            aria-describedby={tagsHintId}
+          />
+          <p id={tagsHintId} className="text-xs text-muted-foreground">
+            Comma separated, up to {MAX_TAGS}. A tag that matches a feed tab —{" "}
+            {TOPICS.slice(0, 3)
+              .map((topic) => topic.slug)
+              .join(", ")}{" "}
+            and six more — puts your image under it.
           </p>
         </div>
 

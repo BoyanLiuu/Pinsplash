@@ -10,7 +10,7 @@ import {
   holdFeedResponses,
   mountedPinIds,
   mountedPositions,
-  pinsOutside,
+  pinsNotTagged,
   scrollToBottom,
   waitForWall,
 } from "./helpers/wall";
@@ -41,7 +41,9 @@ import {
  */
 
 const WIDTH = 1200;
-const TOPIC_BY_ID = new Map(FIXTURE_PINS.map((row) => [row.id, row.topic]));
+// A row's tags, so a tile can be checked against the tab it is under — a
+// topic is a tag since 8 December, so a row may carry more than one.
+const TAGS_BY_ID = new Map(FIXTURE_PINS.map((row) => [row.id, row.tags]));
 
 test("every tile under a topic belongs to that topic", async ({ page }) => {
   for (const topic of TOPICS.slice(0, 3)) {
@@ -50,7 +52,7 @@ test("every tile under a topic belongs to that topic", async ({ page }) => {
     const ids = await mountedPinIds(page);
     expect(ids.length, `${topic.slug} rendered no tiles`).toBeGreaterThan(0);
     expect(
-      await pinsOutside(page, TOPIC_BY_ID, topic.slug),
+      await pinsNotTagged(page, TAGS_BY_ID, topic.slug),
       `${topic.slug} showed pins from another topic`,
     ).toEqual([]);
 
@@ -87,7 +89,8 @@ test("the topic feeds fit in one page, which is why there is no page-2 race", as
   // signal to write the test the plan originally asked for.
   const largest = Math.max(
     ...TOPICS.map(
-      (topic) => FIXTURE_PINS.filter((row) => row.topic === topic.slug).length,
+      (topic) =>
+        FIXTURE_PINS.filter((row) => row.tags.includes(topic.slug)).length,
     ),
   );
   expect(largest).toBeLessThanOrEqual(FIRST_PAGE_SIZE);
@@ -132,7 +135,7 @@ test("a page in flight from the previous tab never lands in the new one", async 
   // Poll rather than assert once: the failure is a late arrival, so the test has
   // to stay interested for a moment after the release.
   await expect
-    .poll(async () => (await pinsOutside(page, TOPIC_BY_ID, "night")).length)
+    .poll(async () => (await pinsNotTagged(page, TAGS_BY_ID, "night")).length)
     .toBe(0);
 });
 

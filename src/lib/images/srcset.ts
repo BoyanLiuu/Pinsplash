@@ -9,8 +9,14 @@ import type { ImageSet, ImageVariant } from "@/lib/feed/pin";
  * browser may download *in addition* to the one it picked.
  */
 
-/** The rungs of one pin's ladder, widest last. */
-const rungs = (images: ImageSet): ImageVariant[] =>
+/**
+ * The rungs of one pin's ladder, widest last.
+ *
+ * Exported since 8 December for the download control, which wants the largest —
+ * and which must take it from the same ordering the `srcset` is built from, or
+ * a download could fetch a width the browser never offered.
+ */
+export const rungs = (images: ImageSet): ImageVariant[] =>
   Object.values(images).sort((a, b) => a.width - b.width);
 
 /*

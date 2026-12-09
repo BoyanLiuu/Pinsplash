@@ -1,17 +1,17 @@
-import { Clock, Heart, Home, LayoutGrid, Search, Upload } from "lucide-react";
+import { Clock, Heart, Home, LayoutGrid, Upload } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 
-import { PlainSearchForm } from "@/components/search-field";
+import { HeaderSearchForm } from "@/components/search-suggest";
 
 /**
  * The page chrome from `impeccable/ux-1-feed.png`: an icon rail on the left, a
  * sticky top bar holding the search field, and — below 640 px, where the rail is
  * hidden — a bottom tab bar.
  *
- * The prototype's five destinations (`ux-20`). `NAV` below carries the history.
+ * The prototype's destinations (`ux-20`). `NAV` below carries the history.
  *
  * A Server Component: nothing here is interactive beyond links and a GET form,
  * both of which work with no JavaScript.
@@ -20,18 +20,23 @@ import { PlainSearchForm } from "@/components/search-field";
 /**
  * The rail's destinations.
  *
- * **Five, where M1 had two.** Boards, Likes and History were part of the
- * signed-in scope the 5 December revision cut, and the 7 December reversal
- * brought them back — all three are device-local, so none of them waits for an
- * account. Likes and History arrived with M8a, Boards with M8b, which completes
- * the prototype's rail (`ux-20`).
+ * **Four, where M1 had two and the prototype drew five.** Boards, Likes and
+ * History were part of the signed-in scope the 5 December revision cut, and the
+ * 7 December reversal brought them back — all three are device-local, so none of
+ * them waits for an account.
+ *
+ * **Search left the rail with the search landing** (8 December 2026). It pointed
+ * at `/search`, and with no query that page is no longer a page: it redirects
+ * home. A rail item that bounces the reader back where they started is worse
+ * than no item, and search is not missing — the field is in the header of every
+ * page, on phones too, with its own dropdown of recents and tags. `ux-20` drew
+ * five because the comps had a landing to send people to.
  *
  * The phone tab bar renders the same list, so its column count follows from the
  * length rather than being written out again.
  */
 const NAV = [
   { href: "/", label: "Home", icon: Home },
-  { href: "/search", label: "Search", icon: Search },
   { href: "/boards", label: "Boards", icon: LayoutGrid },
   { href: "/likes", label: "Likes", icon: Heart },
   { href: "/history", label: "History", icon: Clock },
@@ -46,8 +51,8 @@ type AppShellProps = {
    * The search field, when the page has a better one than the default.
    *
    * `/search` passes M7's client input, which prefills from the URL, refines
-   * live and remembers what was searched. Every other page gets the plain GET
-   * form below — which is the point of the slot: the shell stays a Server
+   * live and remembers what was searched. Every other page gets the GET form
+   * with the suggestions dropdown below — which is the point of the slot: the shell stays a Server
    * Component rendered inside a cached page, and the one route that is already
    * request-bound is the only one that ships the client component.
    */
@@ -117,7 +122,7 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
 
     <div className="flex min-w-0 flex-col pb-24 sm:pb-0">
       <header className="sticky top-0 z-25 flex h-[60px] items-center gap-4 bg-background px-[var(--pad)] sm:h-[72px]">
-        {search ?? <PlainSearchForm />}
+        {search ?? <HeaderSearchForm />}
         {/**
          * **An action, not a sixth destination.** The prototype's rail is five
          * and `ux-20` draws it; Upload is a thing you do rather than a place
@@ -127,13 +132,25 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
          * A plain link, so it works with no JavaScript and costs the header
          * nothing.
          */}
-        <Button asChild variant="outline" className="ml-auto shrink-0">
-          <Link href="/upload">
-            <Upload aria-hidden />
-            <span className="hidden sm:inline">Upload</span>
-            <span className="sr-only sm:hidden">Upload</span>
-          </Link>
-        </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {/**
+           * **Log in has no handler yet, on purpose.** Sign-in arrives at M10a
+           * with the gate (`ux-16`, `ux-17`); until then this is the affordance
+           * in its final place so the header stops moving later. A `<button>`
+           * rather than a link, because there is no page to point it at — and a
+           * dead link would be the worse lie.
+           */}
+          <Button variant="ghost" className="text-muted-foreground">
+            Log in
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/upload">
+              <Upload aria-hidden />
+              <span className="hidden sm:inline">Submit an image</span>
+              <span className="sr-only sm:hidden">Submit an image</span>
+            </Link>
+          </Button>
+        </div>
       </header>
 
       {/* The topic tabs go inside `main`, not between it and the top bar: they

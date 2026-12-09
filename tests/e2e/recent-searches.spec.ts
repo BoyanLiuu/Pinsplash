@@ -26,6 +26,21 @@ const recentList = (page: Page) =>
   page.getByRole("list", { name: "Recent searches" });
 
 /**
+ * Open the list, which now means putting the cursor in the search field.
+ *
+ * **It used to mean `goto("/search")`.** The list lived on the search landing,
+ * and the landing is gone (Boyan, 8 December 2026) — it was a page a reader
+ * reached by clicking Search and had to leave again to do anything. The list
+ * moved into the field's dropdown, so these tests open it the way a reader now
+ * does. `/` rather than any page because the field is in the shell and the feed
+ * is where a reader starts.
+ */
+const openSuggestions = async (page: Page) => {
+  await gotoWall(page, WIDTH, { path: "/" });
+  await page.getByRole("searchbox", { name: "Search photos" }).focus();
+};
+
+/**
  * Wait until a search has actually been written to this device.
  *
  * **Recording needs hydration**, because it happens in an effect once the
@@ -58,7 +73,7 @@ test("a search run from the header form is remembered", async ({ page }) => {
   await waitForWall(page);
   await waitForRecent(page, "mountains");
 
-  await page.goto("/search");
+  await openSuggestions(page);
   await expect(entry(page, "mountains")).toBeVisible();
 });
 
@@ -68,7 +83,7 @@ test("a search opened from a link is remembered", async ({ page }) => {
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
   await waitForRecent(page, "sea");
 
-  await page.goto("/search");
+  await openSuggestions(page);
   await expect(entry(page, "sea")).toBeVisible();
 });
 
@@ -80,7 +95,7 @@ test("a search with no results is not remembered", async ({ page }) => {
     page.getByRole("heading", { name: /No photos match/ }),
   ).toBeVisible();
 
-  await page.goto("/search");
+  await openSuggestions(page);
   // The list is absent entirely, which is the "Nothing yet" state.
   await expect(recentList(page)).toHaveCount(0);
   await expect(page.getByText("Nothing yet")).toBeVisible();
@@ -91,7 +106,7 @@ test("a remembered search can be removed, and stays removed", async ({
 }) => {
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
   await waitForRecent(page, "sea");
-  await page.goto("/search");
+  await openSuggestions(page);
   await expect(entry(page, "sea")).toBeVisible();
 
   await recentList(page)
@@ -100,7 +115,9 @@ test("a remembered search can be removed, and stays removed", async ({
 
   await expect(entry(page, "sea")).toHaveCount(0);
   // Across a reload, which is the only proof it was written rather than hidden.
+  // Re-opened after it, because the panel is state and a reload clears it.
   await page.reload();
+  await page.getByRole("searchbox", { name: "Search photos" }).focus();
   await expect(recentList(page)).toHaveCount(0);
 });
 
@@ -120,7 +137,7 @@ test("the list keeps the most recent first, without duplicates", async ({
     await gotoWall(page, WIDTH, { path: `/search?q=${q}` });
     await waitForRecent(page, q);
   }
-  await page.goto("/search");
+  await openSuggestions(page);
 
   await expect(recentList(page).getByRole("listitem").locator("a")).toHaveText([
     "Sea",

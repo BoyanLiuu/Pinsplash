@@ -70,10 +70,10 @@ export const readSearchState = (
   const q = read("q").trim().slice(0, MAX_QUERY_LENGTH);
 
   // **No query means no filters.** A URL with filters and no words is reachable
-  // (delete the query, keep the swatch) and it is not a search: the page shows
-  // its landing, which has no filter bar, so an orientation left in the URL
-  // would be invisible — and would then silently narrow the *next* query the
-  // reader typed. Filters apply to results, and there are none.
+  // (delete the query, keep the swatch) and it is not a search: the page sends
+  // the reader home, where there is no filter bar, so an orientation left in
+  // the URL would be invisible — and would then silently narrow the *next*
+  // query they typed. Filters apply to results, and there are none.
   if (!q) return EMPTY_SEARCH;
 
   const orientation = read("orientation");
@@ -94,12 +94,23 @@ export const readSearchState = (
  * feed.
  */
 export const searchHref = (state: SearchState): string => {
+  /**
+   * **No query means the feed, not `/search`.** Since the landing was deleted
+   * (8 December 2026), `/search` with no `q` redirects home — so this function
+   * could hand a caller a URL that bounces, and one caller took it: clearing the
+   * field threw the reader out of their results mid-word. That guard still lives
+   * in the field, because *not navigating* is the right answer there, but a
+   * review was right that the rule had three owners and nothing stopped a fourth
+   * caller building the bad URL. Filters without words are not a search, so
+   * there is nothing to carry.
+   */
+  if (!state.q) return "/";
+
   const params = new URLSearchParams();
-  if (state.q) params.set("q", state.q);
+  params.set("q", state.q);
   if (state.orientation) params.set("orientation", state.orientation);
   if (state.color) params.set("color", state.color);
-  const query = params.toString();
-  return query ? `/search?${query}` : "/search";
+  return `/search?${params.toString()}`;
 };
 
 /**

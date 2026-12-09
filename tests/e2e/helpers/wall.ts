@@ -771,6 +771,24 @@ export const pinsOutside = async <T>(
 };
 
 /**
+ * Mounted pins that are **not tagged** with the expected slug.
+ *
+ * Its own helper rather than a widened `pinsOutside`, which is still used for
+ * orientation — a single value, where equality is the right question. A topic
+ * became a tag on 8 December, so a tile carries several and belongs under a tab
+ * if *any* of them is the tab's slug. Two small functions, each asking one
+ * question, beats one generic over a matcher.
+ */
+export const pinsNotTagged = async (
+  page: Page,
+  tagsById: Map<string, readonly string[]>,
+  slug: string,
+): Promise<string[]> => {
+  const ids = await mountedPinIds(page);
+  return ids.filter((id) => !(tagsById.get(id) ?? []).includes(slug));
+};
+
+/**
  * Hold responses matching a predicate until the returned function releases them.
  *
  * For the two race specs. A delay in milliseconds would be a bet on the test

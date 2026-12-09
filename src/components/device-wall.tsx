@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { FeedError, FeedLoading } from "@/components/feed-status";
 import { Masonry } from "@/components/masonry";
-import { TextPanel } from "@/components/text-panel";
-import { Button } from "@/components/ui/button";
+import { RememberOpenedFrom } from "@/components/remember-opened-from";
+import { DeadEnd } from "@/components/text-panel";
 import { type ReadableDeviceStore, useDeviceList } from "@/lib/device/store";
 import { photoCount } from "@/lib/format/counts";
 import { usePinsByIds } from "@/lib/feed/use-pins-by-ids";
@@ -136,33 +135,36 @@ export const DeviceWall = ({
 
   if (pins.length === 0) {
     return (
-      <TextPanel>
+      <>
         {/**
-         * **Focusable, and focused when the wall empties.** The control that
-         * empties this list is *inside* what it removes — the last heart on
-         * `/likes`, or Clear beside a one-item history — so activating it
-         * unmounts the element that had focus and drops focus to `<body>`. That
-         * is the failure `focus-kept.spec.ts` exists to prevent.
+         * **Focus the heading when the wall empties.** The control that empties
+         * this list is *inside* what it removes — the last heart on `/likes`, or
+         * Clear beside a one-item history — so activating it unmounts the
+         * element that had focus and drops focus to `<body>`. That is the
+         * failure `focus-kept.spec.ts` exists to prevent, and `headingId` below
+         * is what gives it something to aim at.
          */}
         <EmptyFocus />
-        <h2
-          className="text-lg font-semibold"
-          id="device-wall-empty"
-          tabIndex={-1}
+        {/**
+         * `DeadEnd`, not a fourth copy of its markup. This branch was the
+         * heading, the paragraph and the action row written out by hand — the
+         * exact duplication `text-panel.tsx` exists to stop, and a review found
+         * it in the same batch that converted the boards grid.
+         *
+         * **No "Back to the feed"** (Boyan, 8 December 2026): the rail is on
+         * screen with Home in it, so a second way home earns nothing — which is
+         * why `href` is omitted. The action stays, and it is here as well as
+         * beside a non-empty wall, because a history whose ids no longer resolve
+         * would otherwise show this state with no way to clear the stored list.
+         */}
+        <DeadEnd
+          title={empty.title}
+          body={empty.body}
+          headingId="device-wall-empty"
         >
-          {empty.title}
-        </h2>
-        <p className="mt-2 text-sm text-muted-foreground">{empty.body}</p>
-        <div className="mt-4 flex items-center gap-3">
-          <Button asChild variant="link" className="px-0">
-            <Link href="/">Back to the feed</Link>
-          </Button>
-          {/* **Also here**, not only beside a non-empty wall: a history whose
-              ids no longer resolve in the library would otherwise show the empty
-              state with no way to clear the stored list. */}
           {action}
-        </div>
-      </TextPanel>
+        </DeadEnd>
+      </>
     );
   }
 
@@ -174,14 +176,16 @@ export const DeviceWall = ({
         </p>
         {action}
       </div>
-      <Masonry
-        pins={pins}
-        paint={computeFirstPaint(pins)}
-        containerRef={null}
-        setSize={pins.length}
-        label={label}
-        wall="feed"
-      />
+      <RememberOpenedFrom pins={pins}>
+        <Masonry
+          pins={pins}
+          paint={computeFirstPaint(pins)}
+          containerRef={null}
+          setSize={pins.length}
+          label={label}
+          wall="feed"
+        />
+      </RememberOpenedFrom>
     </>
   );
 };

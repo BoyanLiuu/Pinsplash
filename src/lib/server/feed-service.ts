@@ -34,6 +34,21 @@ const ATTRIBUTION_LABEL = {
  * `colorBucket`, `cdnKey` and the raw URL columns. None of them is a tile's
  * business (`feed/pin.ts`).
  */
+/**
+ * What a reader may do with this image, from the two facts only the row has.
+ *
+ * Unsplash's terms require pinging `links.download_location` on every download
+ * of their photographs; artworks are public domain and uploads are the reader's
+ * own, so neither owes anyone a notification. An Unsplash row with no endpoint
+ * collected is `unavailable` rather than `direct`: serving it without the ping
+ * would be the breach.
+ */
+const downloadFor = (row: PhotoRow): Pin["attribution"]["download"] => {
+  if (row.source !== "unsplash") return { kind: "direct" };
+  const url = row.downloadTriggerUrl ?? null;
+  return url === null ? { kind: "unavailable" } : { kind: "trigger", url };
+};
+
 const toPin = (row: PhotoRow): Pin => ({
   id: row.id,
   title: row.title,
@@ -42,13 +57,19 @@ const toPin = (row: PhotoRow): Pin => ({
   width: row.width,
   height: row.height,
   orientation: row.orientation,
-  topic: row.topic,
+  tags: row.tags,
   ...resolveImages(row),
   attribution: {
     label: ATTRIBUTION_LABEL[row.source],
     creator: row.creatorName,
     creatorUrl: row.creatorUrl,
     url: row.sourceUrl,
+    // **Decided here, because this is the only layer that holds `row.source`.**
+    // Handing the raw trigger URL up left `null` meaning both "nobody to
+    // notify" and "someone to notify, endpoint missing", and the button told
+    // them apart by sniffing the id's `unsplash:` prefix — provenance above the
+    // service layer, which Appendix A.1 forbids.
+    download: downloadFor(row),
   },
 });
 
@@ -68,7 +89,10 @@ const words = (text: string | null): string[] =>
         .filter((word) => word.length > 0)
     : [];
 
-const countMatches = (haystack: string[], needles: Set<string>): number =>
+const countMatches = (
+  haystack: readonly string[],
+  needles: Set<string>,
+): number =>
   haystack.reduce((total, word) => (needles.has(word) ? total + 1 : total), 0);
 
 /**
@@ -92,15 +116,32 @@ type Direction = "asc" | "desc";
  * result that contains none of the words asked for is noise, not a weak match.
  */
 const searchScore = (row: PhotoRow, terms: Set<string>): number => {
-  // Title, creator and alt text — and deliberately NOT the topic label.
-  // ARCHITECTURE Appendix D.1 defines `search_tsv` over exactly those three, so
-  // scoring the label too would make phase 1 return results the M10 query never
-  // will. It also makes the match invisible: a result that contains none of the
-  // words asked for, matched because its tab is called "Coast & water".
+  // Title, creator, alt text — and still deliberately NOT the topic *label*.
+  // ARCHITECTURE Appendix D.1 defines `search_tsv` over the text columns, so
+  // scoring a label would make phase 1 return results the M10 query never will,
+  // and the match would be invisible: a result containing none of the words
+  // asked for, matched because its tab is called "Coast & water".
   const title = countMatches(words(row.title), terms);
   const creator = countMatches(words(row.creatorName), terms);
   const alt = countMatches(words(row.altText), terms);
-  return title * 4 + creator * 2 + alt;
+
+  /**
+   * **Tags are searchable, which they were not until a review pointed out that
+   * the new tag chips were dead links** (8 December 2026). A chip for a tag that
+   * is not one of the nine topics goes to `/search?q=<tag>` — Boyan's item 6 —
+   * and search covered only the three text columns, so a tile tagged "teal"
+   * matched nothing at all for `teal` unless the word also happened to be in its
+   * title. A link that cannot answer its own question.
+   *
+   * Ranked between the title and the creator: a tag is a deliberate statement
+   * about the subject, which is stronger evidence than the alt text and weaker
+   * than someone naming the photograph. **M10 must add `tags` to `search_tsv`**
+   * — `setweight(to_tsvector(tags), 'B')` — or the swap silently takes this
+   * back.
+   */
+  const tags = countMatches(row.tags, terms);
+
+  return title * 4 + tags * 3 + creator * 2 + alt;
 };
 
 /**
@@ -124,11 +165,22 @@ const relatedScorer = (subject: PhotoRow) => {
     ...words(subject.title),
     ...words(subject.altText),
   ]);
+  // The subject's tags get the same treatment, and for the same reason: the
+  // first version asked `subject.tags.includes(tag)` per candidate tag per row,
+  // which is the linear scan this `Set` exists to avoid — invisible at one tag
+  // per fixture row and quadratic at M10's 2,000.
+  const subjectTags = new Set<string>(subject.tags);
   return (row: PhotoRow): number => {
     const shared =
       countMatches(words(row.title), subjectWords) * 2 +
       countMatches(words(row.altText), subjectWords);
-    return (row.topic === subject.topic ? TOPIC_BONUS : 0) + shared;
+    // **Shared tags, not an equal topic** (8 December 2026). With one tag per
+    // fixture row this is the same ranking it was; with real tags at M10 it
+    // becomes "how much do these two have in common", which is what the
+    // prototype ranks on and what the architecture's related-images decision
+    // was revised to.
+    const overlap = countMatches(row.tags, subjectTags);
+    return overlap * TOPIC_BONUS + shared;
   };
 };
 
@@ -157,9 +209,10 @@ const rankFeed = cache(
 
       case "topic":
         return {
-          ranked: FIXTURE_PINS.filter((row) => row.topic === query.topic).map(
-            (row) => ({ row, sortKey: row.feedRank }),
-          ),
+          // A containment check: the tab's slug is one of the row's tags.
+          ranked: FIXTURE_PINS.filter((row) =>
+            row.tags.includes(query.topic),
+          ).map((row) => ({ row, sortKey: row.feedRank })),
           direction: "asc",
         };
 

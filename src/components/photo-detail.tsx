@@ -2,7 +2,11 @@ import { DetailImage } from "@/components/detail-image";
 import { LikeButton } from "@/components/like-button";
 import Link from "next/link";
 
+import { DownloadButton } from "@/components/download-button";
 import { SaveToBoard } from "@/components/save-to-board";
+import { Skeleton } from "@/components/ui/skeleton";
+import { isTopic, topicLabel } from "@/lib/feed/topics";
+import { EMPTY_SEARCH, searchHref } from "@/lib/search/search-url";
 import { RecordView } from "@/components/record-view";
 import { RelatedWall } from "@/components/related-wall";
 import { ORIENTATION_LABEL, displayTitleFor } from "@/lib/feed/pin";
@@ -27,13 +31,16 @@ import type { Attribution, Pin } from "@/lib/feed/pin";
  * guidelines require — already baked into the row's URLs — and an artwork must
  * name its title, its artist and the museum, linking to the artwork's page.
  *
- * **What the prototype shows and this does not:** Like and Save, which were part
- * of the signed-in scope that was cut (Appendix E); the download menu, which is
- * `ux-8` and not in this milestone; prev/next through the feed and its "4 / 60"
- * counter, which the plan's objective does not ask for; and camera, lens and
- * tags, which no row in this library has — Unsplash's photo lists carry no EXIF
- * or tags, and fetching them would be one request per photo (§3). Inventing
- * fields the data does not hold would make the view a mock-up of itself.
+ * **What the prototype shows and this does not:** the download *menu* of sizes —
+ * `ux-8`'s dropdown, with the counter it increments, which is M10b; the control
+ * here downloads the largest rung — and camera and lens, which no row in this
+ * library has, because Unsplash's photo lists carry no EXIF and fetching it
+ * would be one request per photo (§3). Inventing fields the data does not hold
+ * would make the view a mock-up of itself.
+ *
+ * Like, Save, tags and the "4 / 60" counter were all on this list until
+ * 8 December 2026, when they arrived. The counter is passed in rather than
+ * rendered here — see `count`.
  */
 /**
  * The detail's two-column grid, exported because its skeleton must match.
@@ -50,9 +57,22 @@ export const DETAIL_GRID =
 export const PhotoDetail = ({
   pin,
   related,
+  count,
 }: {
   pin: Pin;
   related: readonly Pin[];
+  /**
+   * The overlay's "4 / 60", passed in rather than rendered here.
+   *
+   * **Because the counter is only ever true in the overlay, and importing it
+   * cost the cold page the whole stepping module.** `PhotoCount` lives beside
+   * `PhotoNav` in one `"use client"` file, so a static import made the chevrons,
+   * their two icons, a `window` keydown listener and `useRouter` client
+   * dependencies of `/photo/[id]` — a route that can never show any of them,
+   * since the list a photograph was opened from is memory and a cold load has
+   * none. A review measured it in that route's manifest.
+   */
+  count?: React.ReactNode;
 }) => (
   <article>
     {/* Recorded here, so every arrival counts — a shared link and the related
@@ -90,7 +110,14 @@ export const PhotoDetail = ({
           <LikeButton pinId={pin.id} alt={pin.altText} className="detail-like">
             <span className="text-sm font-medium">Like</span>
           </LikeButton>
+          <DownloadButton pin={pin} className="detail-download">
+            Download
+          </DownloadButton>
         </div>
+
+        {count}
+
+        <TagRow tags={pin.tags} />
 
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           <Fact label="Dimensions">
@@ -185,4 +212,65 @@ const Credit = ({ attribution }: { attribution: Attribution }) => (
       </a>
     )}
   </>
+);
+
+/**
+ * The image's tags, each a way to see more like it (`ux-7`'s chip row).
+ *
+ * **A topic slug goes to its tab; anything else goes to search.** The tab is
+ * the better destination when there is one: it is an indexed containment query
+ * over the whole library with a keyset cursor behind it, where a search for the
+ * same word matches titles and alt text and would miss most of what the tag
+ * actually marks. Everything a reader typed on an upload goes to search, which
+ * is the only thing that can answer it until M10 puts tags in the index.
+ *
+ * Today a library row carries exactly one tag — its topic — so this is one chip
+ * per photograph and several per upload. It fills out at M10 when the ingest
+ * collects what the sources already return.
+ */
+const TagRow = ({ tags }: { tags: readonly string[] }) =>
+  tags.length === 0 ? null : (
+    <ul className="mt-5 flex flex-wrap gap-2">
+      {tags.map((tag) => (
+        <li key={tag}>
+          <Link
+            href={
+              isTopic(tag)
+                ? `/topic/${tag}`
+                : // `searchHref`, not a template string: it is the one writer of
+                  // this URL's shape (§3), and it encodes through
+                  // `URLSearchParams` — so a two-word tag reached from here and
+                  // the same search typed into the field produce *one* URL
+                  // rather than `+` and `%20` versions of it, which would be two
+                  // recent entries and two cache keys.
+                  searchHref({ ...EMPTY_SEARCH, q: tag })
+            }
+            className="tag-chip"
+          >
+            {isTopic(tag) ? topicLabel(tag) : tag}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+
+/**
+ * The two-column layout with the image's space reserved.
+ *
+ * **Shared by both photo routes**, which is the point: it stands in for
+ * `PhotoDetail` while a pin is in flight, so the two must agree on the grid or
+ * the page jumps when the pin lands. The cold page's version had already
+ * drifted once — it still described M2's single `max-w-3xl` column and shifted
+ * the whole page sideways on resolve — and the overlay needed the same thing on
+ * 8 December, which is one copy too many to keep writing out.
+ */
+export const PhotoDetailSkeleton = () => (
+  <div className={DETAIL_GRID}>
+    <Skeleton className="aspect-[3/2] w-full rounded-lg" />
+    <div>
+      <Skeleton className="h-6 w-3/4" />
+      <Skeleton className="mt-6 h-4 w-1/2" />
+      <Skeleton className="mt-3 h-4 w-2/3" />
+    </div>
+  </div>
 );

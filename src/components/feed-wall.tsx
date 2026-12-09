@@ -12,6 +12,7 @@ import {
 import { FeedEnd, FeedError, FeedLoading } from "@/components/feed-status";
 import { feedKey } from "@/lib/feed/fetch-page";
 import { Masonry } from "@/components/masonry";
+import { RememberOpenedFrom } from "@/components/remember-opened-from";
 import {
   connectionHint,
   prefetchViewports,
@@ -155,17 +156,19 @@ const FeedWallInner = ({ query, firstPage, label }: FeedWallProps) => {
 
   return (
     <>
-      <Masonry
-        pins={pins}
-        paint={paint}
-        containerRef={container}
-        mounted={mounted}
-        // Only once the feed has ended is the count knowable; `-1` means
-        // "unknown" to a screen reader, which is the truth until then.
-        setSize={exhausted ? pins.length : -1}
-        label={label}
-        wall="feed"
-      />
+      <RememberOpenedFrom pins={pins}>
+        <Masonry
+          pins={pins}
+          paint={paint}
+          containerRef={container}
+          mounted={mounted}
+          // Only once the feed has ended is the count knowable; `-1` means
+          // "unknown" to a screen reader, which is the truth until then.
+          setSize={exhausted ? pins.length : -1}
+          label={label}
+          wall="feed"
+        />
+      </RememberOpenedFrom>
       {useHydrated() ? (
         <FeedContinuation
           query={query}

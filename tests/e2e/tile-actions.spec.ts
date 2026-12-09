@@ -38,20 +38,24 @@ test("both tile controls are reachable and operable by keyboard", async ({
 }) => {
   await gotoWall(page, WIDTH);
   const { pinId } = await tileInView(page);
+  const download = page.locator(`[data-pin-id="${pinId}"] .tile-download`);
   const save = page.locator(`[data-pin-id="${pinId}"] .tile-save`);
   const like = likeButton(page, pinId);
 
   /**
-   * **Two controls now, in this order**, which M8b changed deliberately: `ux-1`
-   * shows Save beside the heart, so Tab from the link reaches Save and the
-   * second Tab reaches the heart. Written out rather than tabbing until
-   * something is focused, because the *order* is the part a reader learns — and
-   * because the heart being last is what M6's trailing-edge intercept depends
-   * on (see the last test in this file).
+   * **Three controls now, in this order** — Download, Save, then the heart
+   * (8 December 2026; it was two from M8b and one from M8a). Written out rather
+   * than tabbing until something is focused, because the *order* is the part a
+   * reader learns — and because **the heart being last is what M6's
+   * trailing-edge intercept depends on**, which is the real reason this test
+   * cares. See the last test in this file.
    *
-   * Both are in the DOM whether or not a pointer has ever been near the tile.
+   * All three are in the DOM whether or not a pointer has ever been near the
+   * tile.
    */
   await page.locator(`[data-pin-id="${pinId}"] .tile-link`).focus();
+  await page.keyboard.press("Tab");
+  await expect(download).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(save).toBeFocused();
   await page.keyboard.press("Tab");
@@ -116,8 +120,11 @@ test("Tab from the last mounted tile's link reaches that tile's own heart", asyn
   await tile.locator(".tile-link").focus();
   const before = await page.evaluate(() => Math.round(window.scrollY));
 
-  // Two presses, because a tile holds three focusables from M8b: the link, Save
-  // and the heart. The intercept must stay out of the way for both.
+  // Three presses, because a tile holds four focusables now: the link,
+  // Download, Save and the heart. The intercept must stay out of the way for
+  // all of them, and only hand over once focus is on the *last* one.
+  await page.keyboard.press("Tab");
+  await expect(tile.locator(".tile-download")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(tile.locator(".tile-save")).toBeFocused();
   await page.keyboard.press("Tab");

@@ -16,9 +16,11 @@ import type { FeedQuery } from "@/lib/feed/schema";
  *
  * - **The editorial feed: yes.** It is the whole library in one order, and an
  *   upload is part of that library as far as this browser is concerned.
- * - **A topic feed: only its own topic**, which is what the upload form
- *   promises when it asks for one. The first version ignored the topic
- *   entirely, so an Ocean upload topped `/topic/architecture`.
+ * - **A topic feed: only if the upload is tagged with that topic's slug.** The
+ *   first version ignored the query entirely, so an Ocean upload topped
+ *   `/topic/architecture`. Since 8 December a topic *is* a tag, so this is a
+ *   containment check and an upload reaches a tab by being tagged rather than by
+ *   filling in a picker.
  * - **Search: never.** Matching a query is ranking, and ranking is the
  *   service's job — the plan defers it rather than re-implementing `rankFeed`
  *   in the browser to fake it. The concrete symptom was the heading: the result
@@ -33,7 +35,7 @@ export const belongsInFeed = (query: FeedQuery, upload: Pin): boolean => {
     case "home":
       return true;
     case "topic":
-      return query.topic === upload.topic;
+      return upload.tags.includes(query.topic);
     default:
       return false;
   }

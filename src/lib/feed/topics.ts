@@ -2,69 +2,61 @@
  * The nine topics, from the prototype's feed tabs (`TOPICS` in
  * `impeccable/index.html`), plus the search keywords each source is queried with.
  *
- * A topic is not a tag. Every image gets exactly one, assigned at ingest, because
- * the ingest fetches each source topic by topic (ARCHITECTURE §4) — an image
- * found under two topics keeps the first. That is what makes a topic tab a plain
- * filter on one indexed column rather than a join.
+ * **A topic is a tag, as of 8 December 2026.** It used to be its own column with
+ * exactly one value per image; now a topic slug is simply a tag that happens to
+ * have a tab, a label and ingest queries. The nine are still what the ingest
+ * fetches by, so today every row carries exactly one of them — but nothing in
+ * the model says it must, and an upload tagged `coast` appears under Coast
+ * (`upload-placement.ts`). A topic tab is a containment test on `tags`.
  *
- * The keywords differ per source on purpose. "fog forest" finds photographs;
- * a museum catalogue answers better to the names of things it holds.
+ * The slugs are also the whole suggestion list in the field's dropdown
+ * (`search-suggest.tsx`), because they are the only tags the library has.
+ *
+ * **A slug and a label, and nothing about where the images came from.** Each
+ * topic used to carry its two ingest search terms, which only
+ * `scripts/build-fixtures.mts` ever read — and once the field's dropdown
+ * started listing topics, those strings were in the client bundle of every page
+ * in the app. They live with the script that uses them now
+ * (`TOPIC_QUERIES` there), keyed by slug so a tenth topic is a type error in the
+ * ingest rather than a topic it silently never fetches.
  */
 
 export const TOPICS = [
   {
     slug: "forest",
     label: "Fog & forest",
-    unsplashQuery: "fog forest",
-    museumQuery: "forest trees landscape",
   },
   {
     slug: "coast",
     label: "Coast & water",
-    unsplashQuery: "coast sea waves",
-    museumQuery: "seascape coast harbor",
   },
   {
     slug: "mountains",
     label: "Mountains",
-    unsplashQuery: "mountains peaks",
-    museumQuery: "mountain landscape",
   },
   {
     slug: "cities",
     label: "Cities",
-    unsplashQuery: "city street architecture",
-    museumQuery: "city street view",
   },
   {
     slug: "interiors",
     label: "Interiors",
-    unsplashQuery: "interior room design",
-    museumQuery: "interior room",
   },
   {
     slug: "still",
     label: "Still life",
-    unsplashQuery: "still life objects",
-    museumQuery: "still life",
   },
   {
     slug: "animals",
     label: "Animals",
-    unsplashQuery: "wild animals",
-    museumQuery: "animals birds",
   },
   {
     slug: "night",
     label: "Night",
-    unsplashQuery: "night sky stars",
-    museumQuery: "night moon",
   },
   {
     slug: "people",
     label: "People",
-    unsplashQuery: "portrait people",
-    museumQuery: "portrait figure",
   },
 ] as const;
 

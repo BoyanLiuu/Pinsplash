@@ -1,3 +1,4 @@
+import { DownloadButton } from "@/components/download-button";
 import { LikeButton } from "@/components/like-button";
 import { SaveToBoard } from "@/components/save-to-board";
 import type { Pin } from "@/lib/feed/pin";
@@ -25,6 +26,9 @@ import type { Pin } from "@/lib/feed/pin";
  */
 export const TileActions = ({ pin }: { pin: Pin }) => (
   <div className="tile-actions">
+    {/* Download joined the pair on 8 December (Boyan): `ux-1`'s hover layer in
+        the prototype carries it too. */}
+    <DownloadButton pin={pin} className="tile-download" />
     {/* `SaveToBoard` takes the whole pin because its popover shows the
         photograph being filed; `LikeButton` needs only an id and a name, and
         is left that way. */}

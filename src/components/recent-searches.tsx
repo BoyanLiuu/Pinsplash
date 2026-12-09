@@ -13,7 +13,12 @@ import {
 import { searchHref } from "@/lib/search/search-url";
 
 /**
- * The search landing's recent list (`impeccable/ux-12`).
+ * The searches this device has run (`impeccable/ux-12`).
+ *
+ * **It lives in the field's dropdown now, not on a landing page.** The landing
+ * was dropped (Boyan, 8 December 2026) and this was the only part of it worth
+ * keeping — so it moved to where a reader is already deciding what to search,
+ * which is the field. `search-suggest.tsx` is its only caller.
  *
  * **Rendered after mount, never on the server.** The list is in local storage,
  * so the server cannot know it; rendering a guess and correcting it would be a
@@ -29,7 +34,18 @@ import { searchHref } from "@/lib/search/search-url";
  * referentially stable, which is the requirement that makes this work at all.
  * Same shape as `use-column-count.ts` and `use-resize-anchor.ts`.
  */
-export const RecentSearches = () => {
+export const RecentSearches = ({
+  /**
+   * Shut the dropdown on the way out.
+   *
+   * The navigation alone does not: the panel is in the shell, which survives a
+   * client navigation, so following a recent search left the panel hanging open
+   * over the results it had just loaded.
+   */
+  onPick,
+}: {
+  onPick?: () => void;
+}) => {
   const recent = useSyncExternalStore(
     subscribeRecent,
     recentSnapshot,
@@ -39,8 +55,8 @@ export const RecentSearches = () => {
   if (recent === null) return null;
 
   return (
-    <section className="mt-8">
-      <h2 className="text-sm font-semibold">Recent searches</h2>
+    <section>
+      <h2 className="search-suggest-heading">Recent searches</h2>
       {recent.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
           Nothing yet. Searches you run are kept on this device only.
@@ -51,7 +67,7 @@ export const RecentSearches = () => {
         // link on the page.
         <ul
           aria-label="Recent searches"
-          className="mt-3 divide-y divide-border"
+          className="mt-1 divide-y divide-border"
         >
           {recent.map((query) => (
             <li key={query} className="flex items-center">
@@ -59,6 +75,7 @@ export const RecentSearches = () => {
                   history entry like any other navigation. */}
               <Link
                 href={searchHref({ q: query, orientation: null, color: null })}
+                onClick={onPick}
                 className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 text-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <Clock

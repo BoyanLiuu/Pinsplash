@@ -139,6 +139,12 @@ test("the grid says what to do when there are no boards", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "No boards yet" }),
   ).toBeVisible();
-  await expect(page.getByText(/on this device only/)).toBeVisible();
+  // Points at the control that already exists rather than offering a second one.
+  await expect(page.getByText(/use New board above/)).toBeVisible();
   await expect(page.getByText("0 boards · 0 saved photos")).toBeVisible();
+  // One New board, in the header — not a duplicate in the empty state.
+  await expect(page.getByRole("button", { name: "New board" })).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: /back to the feed/i }),
+  ).toHaveCount(0);
 });

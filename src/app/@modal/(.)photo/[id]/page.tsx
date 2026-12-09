@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 
 import { MissingPhoto } from "@/components/missing-photo";
-import { PhotoDetail } from "@/components/photo-detail";
-import { PhotoOverlay } from "@/components/photo-overlay";
+import { PhotoCount } from "@/components/photo-nav";
+import { PhotoDetail, PhotoDetailSkeleton } from "@/components/photo-detail";
+import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { UploadDetail } from "@/components/upload-detail";
 import { displayTitleFor } from "@/lib/feed/pin";
 import { getPhotoView } from "@/lib/server/photo-view";
@@ -40,8 +41,30 @@ import { isUploadId } from "@/lib/uploads/id";
  * decision to revisit.
  */
 export default function PhotoModal({ params }: PageProps<"/photo/[id]">) {
+  /**
+   * **A skeleton, not `null`** (8 December 2026). Rendering nothing was right
+   * while the dialog belonged to this page: a fallback would have had to draw
+   * its own `Dialog`, and swapping one for another mid-open remounts the panel
+   * and moves focus. Now the dialog lives in the layout and stays put, so the
+   * fallback is just content — and `null` had become the second half of the
+   * prev/next glitch, emptying the panel between photographs.
+   */
+  /**
+   * **The fallback carries a name too.** `DialogTitle` moved into the page with
+   * the photograph's title, which left the dialog unnamed for as long as the
+   * skeleton was on screen — announced as bare "dialog" at exactly the moment a
+   * screen-reader reader is told one has opened. A review caught it. The real
+   * title replaces this one when the content resolves.
+   */
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <>
+          <OverlayName title="Loading the photograph" />
+          <PhotoDetailSkeleton />
+        </>
+      }
+    >
       <OverlayForParams params={params} />
     </Suspense>
   );
@@ -54,13 +77,12 @@ const OverlayForParams = async ({
   const pinId = decodeURIComponent(id);
 
   // An upload is answered in the browser (M8c) — see the cold page for why.
-  // The title cannot be known here, so the dialog takes a generic name and
-  // `UploadDetail` renders the heading inside it.
   if (isUploadId(pinId)) {
     return (
-      <PhotoOverlay pinId={pinId} title="Your upload">
+      <>
+        <OverlayName title="Your upload" />
         <UploadDetail pinId={pinId} />
-      </PhotoOverlay>
+      </>
     );
   }
 
@@ -70,15 +92,40 @@ const OverlayForParams = async ({
   // behind this panel, and closing it returns them to it.
   if (!photo) {
     return (
-      <PhotoOverlay pinId={pinId} title="That image is not here">
+      <>
+        <OverlayName title="That image is not here" />
         <MissingPhoto />
-      </PhotoOverlay>
+      </>
     );
   }
 
   return (
-    <PhotoOverlay pinId={photo.pin.id} title={displayTitleFor(photo.pin)}>
-      <PhotoDetail pin={photo.pin} related={photo.related} />
-    </PhotoOverlay>
+    <>
+      <OverlayName title={displayTitleFor(photo.pin)} />
+      {/* The counter is the overlay's, so the overlay is what passes it — see
+          `PhotoDetail`'s `count` prop for the bundle this saves the cold page. */}
+      <PhotoDetail
+        pin={photo.pin}
+        related={photo.related}
+        count={<PhotoCount pinId={photo.pin.id} />}
+      />
+    </>
   );
 };
+
+/**
+ * The dialog's accessible name and description.
+ *
+ * **In the page, not the layout**, because only the page knows which
+ * photograph this is — and a dialog with no name announces as just "dialog".
+ * Radix requires both inside the content, which `children` is, so rendering
+ * them here satisfies it while the `Dialog` itself lives a level up.
+ */
+const OverlayName = ({ title }: { title: string }) => (
+  <>
+    <DialogTitle className="sr-only">{title}</DialogTitle>
+    <DialogDescription className="sr-only">
+      The full image, its credit, and related photographs.
+    </DialogDescription>
+  </>
+);

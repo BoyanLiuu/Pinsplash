@@ -56,8 +56,8 @@ describe("paging the home feed", () => {
     // for exactly as many pins as the feed holds, such a server hands out a
     // cursor to nothing — and the feed never reports its end, so the loading row
     // stays on screen forever.
-    const topicTotal = FIXTURE_PINS.filter(
-      (row) => row.topic === "night",
+    const topicTotal = FIXTURE_PINS.filter((row) =>
+      row.tags.includes("night"),
     ).length;
     expect(topicTotal).toBeLessThanOrEqual(50);
 
@@ -70,7 +70,7 @@ describe("paging the home feed", () => {
 
 describe("paging a topic feed", () => {
   it("returns every pin of that topic and nothing else", async () => {
-    const expected = FIXTURE_PINS.filter((row) => row.topic === "night");
+    const expected = FIXTURE_PINS.filter((row) => row.tags.includes("night"));
     const { ids } = await pageThrough("?kind=topic&topic=night", 4);
     expect(new Set(ids)).toEqual(new Set(expected.map((row) => row.id)));
   });
@@ -141,11 +141,23 @@ describe("a filter that does not belong to the kind of feed asked for", () => {
 });
 
 describe("search", () => {
-  it("only returns pins whose own words match", async () => {
-    // `pin.topic` is deliberately NOT in the haystack. Scoring the topic label
-    // would return every pin of the "Fog & forest" tab for `?q=forest`,
-    // including ones whose title, alt text and creator never say it — a result
-    // whose match the reader cannot see anywhere on the tile.
+  it("only returns pins whose own words match, tags included", async () => {
+    /**
+     * **Tags are in the haystack now, and this comment used to argue they must
+     * not be** (reversed 8 December 2026). The old reasoning: scoring tags
+     * returns every pin of the "Fog & forest" tab for `?q=forest`, including
+     * ones whose title, alt text and creator never say it — "a result whose
+     * match the reader cannot see anywhere on the tile".
+     *
+     * What changed is that a tag is no longer a hidden column. The detail page
+     * shows an image's tags as chips, and a chip that is not one of the nine
+     * topics links to `/search?q=<tag>` — so with tags unscored, the app had a
+     * link that could not answer its own question: an upload tagged "teal"
+     * matched nothing for `teal`. A review caught it. Between a search that
+     * sometimes matches something the tile does not spell out and a link that is
+     * dead by construction, the first is the honest one — and it is what the
+     * reference does.
+     */
     const response = await call("?kind=search&q=forest&size=50");
     const body = feedPageResponseSchema.parse(await response.json());
     expect(body.pins.length).toBeGreaterThan(0);
@@ -154,6 +166,7 @@ describe("search", () => {
         pin.title ?? "",
         pin.altText,
         pin.attribution.creator ?? "",
+        ...pin.tags,
       ]
         .join(" ")
         .toLowerCase();
@@ -162,20 +175,36 @@ describe("search", () => {
   });
 
   it("puts a title match above a match only in the alt text", async () => {
-    // The weighting from `searchScore` (title 4, creator 2, alt 1), which is the
-    // ordering `setweight` gives the `tsvector` at M10. Without it the first
-    // screen of results is whatever order the library happens to be in.
+    /**
+     * The weighting from `searchScore`: title 4, tags 3, creator 2, alt 1 — the
+     * `A`/`B`/`C`/`D` ordering `setweight` gives the `tsvector` at M10. Without
+     * it the first screen is whatever order the library happens to be in.
+     *
+     * **It asserts the ordering of a pair, not a prefix**, and that is the
+     * correction tags forced. The earlier version required every title match to
+     * precede every non-title match, which held only by accident of 4/2/1 with
+     * one occurrence each: a row matching in both its tags and its alt text now
+     * scores 4 and ties with a title-only match. Postgres does not promise a
+     * partition either — `ts_rank` sums the weights, so a strong `B`+`D` beats a
+     * weak `A` there too. Asserting the pair is asserting what both
+     * implementations actually guarantee.
+     */
     const response = await call("?kind=search&q=forest&size=50");
     const body = feedPageResponseSchema.parse(await response.json());
-    const titleMatch = body.pins.map((pin) =>
-      (pin.title ?? "").toLowerCase().includes("forest"),
+
+    const matches = (text: string | null | undefined) =>
+      (text ?? "").toLowerCase().includes("forest");
+
+    const firstTitleMatch = body.pins.findIndex((pin) => matches(pin.title));
+    const firstAltOnly = body.pins.findIndex(
+      (pin) =>
+        !matches(pin.title) &&
+        !pin.tags.some((tag) => tag.includes("forest")) &&
+        matches(pin.altText),
     );
-    expect(titleMatch).toContain(true);
-    // Once a pin without the word in its title appears, no pin with it may come
-    // afterwards: the title matches are a prefix of the results.
-    const firstWithout = titleMatch.indexOf(false);
-    if (firstWithout !== -1) {
-      expect(titleMatch.slice(firstWithout)).not.toContain(true);
+    expect(firstTitleMatch).toBeGreaterThanOrEqual(0);
+    if (firstAltOnly !== -1) {
+      expect(firstTitleMatch).toBeLessThan(firstAltOnly);
     }
   });
 
@@ -197,7 +226,7 @@ describe("search", () => {
 
 describe("related images", () => {
   it("never include the pin itself, and put its own topic first", async () => {
-    const subject = FIXTURE_PINS.find((row) => row.topic === "night")!;
+    const subject = FIXTURE_PINS.find((row) => row.tags.includes("night"))!;
     const response = await call(
       `?kind=related&relatedTo=${encodeURIComponent(subject.id)}&size=20`,
     );
@@ -205,12 +234,16 @@ describe("related images", () => {
 
     expect(body.pins.map((pin) => pin.id)).not.toContain(subject.id);
     const sameTopicCount = FIXTURE_PINS.filter(
-      (row) => row.topic === subject.topic && row.id !== subject.id,
+      (row) =>
+        row.tags.some((tag) => subject.tags.includes(tag)) &&
+        row.id !== subject.id,
     ).length;
     // Every pin of the subject's own topic comes before any other topic, so the
     // first `min(sameTopicCount, pageSize)` results are all from it.
     const leading = body.pins.slice(0, Math.min(sameTopicCount, 20));
-    for (const pin of leading) expect(pin.topic).toBe(subject.topic);
+    for (const pin of leading) {
+      expect(pin.tags.some((tag) => subject.tags.includes(tag))).toBe(true);
+    }
   });
 
   it("is empty for a pin that does not exist", async () => {

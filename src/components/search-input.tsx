@@ -3,10 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import {
-  SEARCH_INPUT_PROPS,
-  SearchFieldFrame,
-} from "@/components/search-field";
+import { SEARCH_INPUT_PROPS } from "@/components/search-field";
+import { SearchSuggest } from "@/components/search-suggest";
 import { Input } from "@/components/ui/input";
 import { useSearchIntent } from "@/components/search-intent";
 import { searchHref } from "@/lib/search/search-url";
@@ -53,9 +51,9 @@ export const SearchInput = ({ state }: { state: SearchState }) => {
 
   // Idempotent, and called by every control on the page with the same props —
   // a changed server state wins (Back, Forward, a recent link), otherwise the
-  // local intent is kept. On the landing there is no filter bar, so this is the
-  // only reconciliation: without it, leaving `?q=fog&color=blue` for the landing
-  // and typing "mist" would resurrect the colour.
+  // local intent is kept. It is the only reconciliation when there is no filter
+  // bar to do it — emptying the field drops `?q=`, and without this, typing
+  // "mist" afterwards would resurrect the colour from the search before it.
   sync(state);
 
   const [value, setValue] = useState(state.q);
@@ -93,6 +91,19 @@ export const SearchInput = ({ state }: { state: SearchState }) => {
    * survives this navigation, and a query typed 200 ms ago survives the colour's.
    */
   const navigate = (next: string, commit: boolean) => {
+    /**
+     * **An empty field is not a destination.** `searchHref` with no query is
+     * `/search`, which now redirects home — so clearing the box to retype
+     * threw the reader out of their results mid-word, and because the
+     * navigation is a document-level redirect, focus dropped to `<body>` and
+     * the next keystrokes went nowhere. A review measured it.
+     *
+     * Doing nothing is what the reader means: the URL stays on the last search
+     * until they type words worth searching for, which is also how the field
+     * behaves before the first search of a visit.
+     */
+    if (next.trim() === "") return;
+
     const href = searchHref(merge({ q: next.trim() }));
     if (commit) {
       router.push(href);
@@ -111,7 +122,7 @@ export const SearchInput = ({ state }: { state: SearchState }) => {
   };
 
   return (
-    <SearchFieldFrame
+    <SearchSuggest
       onSubmit={(event) => {
         event.preventDefault();
         clearTimeout(timer.current);
@@ -139,6 +150,6 @@ export const SearchInput = ({ state }: { state: SearchState }) => {
       {state.color ? (
         <input type="hidden" name="color" value={state.color} />
       ) : null}
-    </SearchFieldFrame>
+    </SearchSuggest>
   );
 };

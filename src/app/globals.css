@@ -341,7 +341,7 @@
   }
 }
 
-/* The tile's own actions — the like control — on hover and on focus.
+/* The tile's own actions — Download, Save and the heart — on hover and on focus.
  *
  * Above the stretched link like `.tile-retry`, for the same reason: a control
  * inside the anchor navigates instead of acting.
@@ -356,6 +356,14 @@
   top: 0.5rem;
   right: 0.5rem;
   z-index: 1;
+  /* **Said out loud, because the comment below assumed it and the CSS never
+   * did.** With two controls this box had no `display` at all, so they stacked
+   * down the tile's right edge while the rule beneath described "one pill, two
+   * controls side by side". A review measured it at 32×96 once Download made it
+   * three. */
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
   opacity: 0;
   transition: opacity 140ms var(--ease, ease);
 }
@@ -373,13 +381,14 @@
   }
 }
 
-/* **One pill, two controls.** The heart and the Save button sit side by side in
+/* **One pill, three controls.** Download, Save and the heart sit side by side in
  * the same revealed layer on every tile, so a change to the radius, the size,
- * the translucency or the focus ring has to reach both or the pair stops looking
- * like a pair. They were written out twice until a review pointed at the comment
- * admitting it. */
+ * the translucency or the focus ring has to reach all three or they stop looking
+ * like a set. They were written out separately until a review pointed at the
+ * comment admitting it. */
 .tile-like,
-.tile-save {
+.tile-save,
+.tile-download {
   display: grid;
   place-items: center;
   width: 2rem;
@@ -391,7 +400,8 @@
 }
 
 .tile-like:hover,
-.tile-save:hover {
+.tile-save:hover,
+.tile-download:hover {
   background: var(--background);
 }
 
@@ -406,19 +416,20 @@
   fill: currentColor;
 }
 
-/* The detail view's pair: the same two buttons, given room for a word. A delta
+/* The detail view's set: the same three buttons, given room for a word. A delta
  * on the pill above rather than a restatement of it — `.detail-save` was written
  * out in full once and immediately disagreed with `.detail-like` about the
  * radius. */
 .detail-like,
-.detail-save {
+.detail-save,
+.detail-download {
   /* **The whole pill restated, not half of it.** `LikeButton` applies
    * `tile-like` *and* `detail-like`, so the heart inherits the pill above;
    * `SaveToBoard` is given only `detail-save` and inherits nothing. Merging the
    * two rules lost `display: grid` first (the icon wrapped above the word), and
    * a review then caught that the repair had still left out the radius and the
    * cursor — so Save was a square-cornered rectangle with a text cursor beside
-   * a round Like pill. Everything the pair needs is here now. */
+   * a round Like pill. Everything the set needs is here now. */
   display: grid;
   place-items: center;
   border-radius: 9999px;
@@ -435,7 +446,8 @@
 }
 
 .detail-like:hover,
-.detail-save:hover {
+.detail-save:hover,
+.detail-download:hover {
   background: color-mix(in oklab, var(--secondary) 80%, var(--foreground) 8%);
 }
 
@@ -779,4 +791,155 @@
 .upload-select:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -1px;
+}
+
+/* A tag chip on the detail view (`ux-7`). A topic slug links to its tab, any
+ * other tag to a search — see `TagRow` for why the tab wins when it exists. */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 1.75rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+/* **No `text-transform: capitalize` here**, which it had until the dropdown
+ * rendered topic labels through it: a topic's label is written prose — "Fog &
+ * forest", "Still life" — and capitalize turned it into "Fog & Forest" and
+ * "Still Life", disagreeing with the tab bar one row below. A raw tag reads
+ * fine as the reader typed it, which is also how the reference shows tags. */
+
+.tag-chip:hover {
+  border-color: var(--muted-foreground);
+  color: var(--foreground);
+}
+
+/* Prev/next **outside** the panel, vertically centred (Boyan, 8 December 2026 —
+ * the reference's placement).
+ *
+ * Three things had to be true at once, and each ruled out an easier version:
+ *
+ * - **Not clipped.** The scroll moved off the dialog's own box to a child,
+ *   because `overflow-y: auto` makes the other axis `auto` too — so while the
+ *   panel scrolled, anything positioned outside it was cut off.
+ * - **Inside the focus scope.** These are children of the dialog, not siblings
+ *   of it in the portal: Radix `aria-hidden`s everything outside the content
+ *   while the modal is open, so a sibling chevron would be unreachable by Tab
+ *   and invisible to a screen reader.
+ * - **Room to sit in.** The panel narrowed from 96vw to 88vw, which is why
+ *   `OVERLAY_TILE_SIZES` changed in the same breath.
+ *
+ * Below 640 px there is no backdrop to spare, so they come back inside — a
+ * phone has no room for furniture beside a full-width panel.
+ */
+.photo-nav {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 0;
+  z-index: 2;
+}
+
+.photo-nav-step {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  /* Its own contrast, because what sits behind it is the feed rather than a
+   * controlled surface. */
+  background: color-mix(in oklab, var(--background) 92%, transparent);
+  box-shadow: 0 1px 6px color-mix(in oklab, var(--foreground) 22%, transparent);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.photo-nav-step:first-of-type {
+  left: 0.5rem;
+}
+
+.photo-nav-step:last-of-type {
+  right: 0.5rem;
+}
+
+/* Outside the panel once there is backdrop to put them on. `-3.25rem` leaves
+ * the chevron's near edge 8 px clear of the panel. */
+@media (min-width: 640px) {
+  .photo-nav-step:first-of-type {
+    left: -3.25rem;
+  }
+
+  .photo-nav-step:last-of-type {
+    right: -3.25rem;
+  }
+}
+
+.photo-nav-step:hover {
+  background: var(--background);
+}
+
+/* At either end of the list. Readable and reachable, but not inviting a press
+ * that does nothing — the same choice the save popover makes for a saved board. */
+.photo-nav-step[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.photo-nav-step[aria-disabled="true"]:hover {
+  background: var(--secondary);
+}
+
+/* A download that cannot happen yet: an Unsplash photograph with no trigger URL
+ * in the fixture. Readable and reachable, and not inviting a press that does
+ * nothing — `aria-disabled` rather than `disabled`, as elsewhere. */
+.tile-download[aria-disabled="true"],
+.detail-download[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The search field's dropdown (`ux-9`).
+ *
+ * The wrapper positions the panel, and it owns the field's width: the frame used
+ * to be the flex child of the header bar, and wrapping it in a plain `<div>` let
+ * the field grow to the full width of the bar. `SearchFieldFrame` is `w-full`
+ * and declares neither of these, so `36rem` lives here only. */
+.search-suggest-wrap {
+  position: relative;
+  flex: 1 1 0%;
+  max-width: 36rem;
+}
+
+.search-suggest {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: 1rem;
+  max-height: min(60vh, 28rem);
+  overflow-y: auto;
+  padding: 0.875rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+.search-suggest-heading {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
 }

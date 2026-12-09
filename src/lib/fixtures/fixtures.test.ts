@@ -31,9 +31,15 @@ describe("every fixture row", () => {
     }
   });
 
-  it("belongs to exactly one of the nine topics and one colour bucket", () => {
+  it("carries at least one topic slug as a tag, and one colour bucket", () => {
+    // **"At least one", not "exactly one"** (8 December 2026): a topic is a tag
+    // now, so a row may honestly carry two — what must hold is that every row
+    // is reachable from some tab, which is what a slug among its tags means.
     for (const row of FIXTURE_PINS) {
-      expect(isTopic(row.topic), `${row.id} topic=${row.topic}`).toBe(true);
+      expect(
+        row.tags.some((tag) => isTopic(tag)),
+        `${row.id} tags=${row.tags.join(",")}`,
+      ).toBe(true);
       expect(
         isColorBucket(row.colorBucket),
         `${row.id} bucket=${row.colorBucket}`,
@@ -115,7 +121,9 @@ describe("the fixture as a whole", () => {
   it("covers all nine topics", () => {
     // Otherwise a topic tab is empty and the empty state, not the feed, is what
     // M7 ends up building against.
-    const topics = new Set(FIXTURE_PINS.map((row) => row.topic));
+    const topics = new Set(
+      FIXTURE_PINS.flatMap((row) => row.tags.filter(isTopic)),
+    );
     expect(topics.size).toBe(9);
   });
 

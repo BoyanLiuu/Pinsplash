@@ -7,7 +7,7 @@ import { useState } from "react";
 import { BoardCover } from "@/components/board-cover";
 import { BoardFormDialog } from "@/components/board-form-dialog";
 import { FeedError } from "@/components/feed-status";
-import { TextPanel } from "@/components/text-panel";
+import { DeadEnd } from "@/components/text-panel";
 import { Button } from "@/components/ui/button";
 import type { Board } from "@/lib/collections/boards";
 import type { Pin } from "@/lib/feed/pin";
@@ -72,22 +72,14 @@ export const BoardsView = () => {
       ) : null}
 
       {boards.length === 0 ? (
-        <TextPanel>
-          <h2 className="text-lg font-semibold">No boards yet</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            A board is a group of photographs you arrange yourself. Save an
-            image from the feed to make your first one, or create an empty board
-            now. Boards are kept on this device only.
-          </p>
-          <div className="mt-4 flex items-center gap-3">
-            <Button asChild variant="link" className="px-0">
-              <Link href="/">Back to the feed</Link>
-            </Button>
-            <Button variant="outline" onClick={() => setCreating(true)}>
-              New board
-            </Button>
-          </div>
-        </TextPanel>
+        /* **No link and no second button** (Boyan, 8 December 2026). The rail
+           holds Home and the header already has New board, so both were
+           controls that earned nothing — a dead end with two ways out of it is
+           not more helpful than one with none. */
+        <DeadEnd
+          title="No boards yet"
+          body="A board is a group of photographs you arrange yourself. Save an image from the feed to make your first one, or use New board above."
+        />
       ) : (
         <ul className="board-grid" style={BOARD_GRID_VARS}>
           {boards.map((board) => (

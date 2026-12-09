@@ -20,8 +20,8 @@ import { MAX_QUERY_LENGTH } from "@/lib/feed/page-limits";
  * Eight, the prototype's list length.
  *
  * Short on purpose: the point is "the handful I keep coming back to", and the
- * list is rendered in full on the search landing, so a hundred entries would be
- * a wall of text and a growing storage value nobody prunes.
+ * list is rendered in full in the field's dropdown, so a hundred entries would
+ * be a panel taller than the window and a growing storage value nobody prunes.
  */
 const MAX_RECENT = 8;
 

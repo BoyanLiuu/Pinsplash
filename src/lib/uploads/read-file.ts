@@ -17,15 +17,22 @@
 /**
  * What the picker accepts.
  *
- * The same four formats the library already serves. Not SVG, which is a
- * document rather than an image — it can carry script, and nothing downstream
- * could give it a sensible pixel size anyway.
+ * **JPEG, PNG and WebP** (Boyan, 8 December 2026). PNG matters more than it
+ * looks: a screenshot is a PNG, and a screenshot is the most common kind of
+ * upload that no camera produced — JPEG-only would reject it. The input format
+ * never reaches the CDN anyway, because the service re-encodes into one fixed
+ * ladder, so accepting three costs nothing at serving time.
+ *
+ * Not AVIF: it is a format we *emit*, and a browser that can encode one is rare
+ * enough that accepting it only widens the decode surface.
+ *
+ * Not SVG, which is a document rather than an image — it can carry script, and
+ * nothing downstream could give it a sensible pixel size.
  */
 export const ACCEPTED_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
-  "image/avif",
 ] as const;
 
 /** The `accept` attribute, from the same list rather than written out again. */
@@ -84,7 +91,7 @@ export const checkFile = (file: File): FileRejection | null => {
       reason: "type",
       // Naming what was offered, because "invalid file" leaves the reader to
       // guess which of their three dragged files was the problem.
-      detail: `${file.name || "That file"} is not a JPEG, PNG, WebP or AVIF.`,
+      detail: `${file.name || "That file"} is not a JPEG, PNG or WebP.`,
     };
   }
 

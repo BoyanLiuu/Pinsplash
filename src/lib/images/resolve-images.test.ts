@@ -22,7 +22,7 @@ const unsplashRow: PhotoRow = {
   cdnKey: null,
   orientation: "landscape",
   colorBucket: "green",
-  topic: "forest",
+  tags: ["forest"],
   feedRank: 1,
 };
 

@@ -40,7 +40,7 @@ const pin = (id: string): Pin => ({
   width: 100,
   height: 150,
   orientation: "portrait",
-  topic: "forest",
+  tags: ["forest"],
   images: {
     "236x": { width: 236, height: 354, url: "https://example.test/i.jpg" },
   },
@@ -48,6 +48,7 @@ const pin = (id: string): Pin => ({
     label: "Example",
     creator: null,
     creatorUrl: null,
+    download: { kind: "direct" },
     url: "https://example.test/p",
   },
 });

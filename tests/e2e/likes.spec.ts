@@ -84,9 +84,13 @@ test("the likes page says what to do when there is nothing", async ({
     page.getByRole("heading", { name: "Nothing liked yet" }),
   ).toBeVisible();
   await expect(page.getByText(/on this device only/)).toBeVisible();
+  // **No "Back to the feed"** (Boyan, 8 December 2026): the rail is on screen
+  // with Home in it, so a second way home earned nothing. Asserted as an
+  // absence so it is a decision on record rather than something that drifts
+  // back in.
   await expect(
     page.getByRole("link", { name: /back to the feed/i }),
-  ).toBeVisible();
+  ).toHaveCount(0);
 });
 
 test("a like made in the overlay shows on the tile behind it", async ({

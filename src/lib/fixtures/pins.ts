@@ -29,7 +29,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 6743,
   },
   {
@@ -51,7 +51,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 7058,
   },
   {
@@ -73,7 +73,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 14959,
   },
   {
@@ -95,7 +95,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "green",
-    topic: "still",
+    tags: ["still"],
     feedRank: 16931,
   },
   {
@@ -115,7 +115,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "red",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 20199,
   },
   {
@@ -137,7 +137,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "still",
+    tags: ["still"],
     feedRank: 28728,
   },
   {
@@ -159,7 +159,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "purple",
-    topic: "night",
+    tags: ["night"],
     feedRank: 31772,
   },
   {
@@ -181,7 +181,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 38130,
   },
   {
@@ -203,7 +203,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 44637,
   },
   {
@@ -222,7 +222,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "night",
+    tags: ["night"],
     feedRank: 47356,
   },
   {
@@ -244,7 +244,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "still",
+    tags: ["still"],
     feedRank: 50766,
   },
   {
@@ -266,7 +266,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 55099,
   },
   {
@@ -288,7 +288,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 55579,
   },
   {
@@ -310,7 +310,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 56010,
   },
   {
@@ -332,7 +332,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 56627,
   },
   {
@@ -355,7 +355,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "red",
-    topic: "people",
+    tags: ["people"],
     feedRank: 57924,
   },
   {
@@ -377,7 +377,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 71396,
   },
   {
@@ -399,7 +399,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 71510,
   },
   {
@@ -421,7 +421,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 74680,
   },
   {
@@ -441,7 +441,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "squarish",
     colorBucket: "yellow",
-    topic: "still",
+    tags: ["still"],
     feedRank: 78288,
   },
   {
@@ -462,7 +462,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 80122,
   },
   {
@@ -481,7 +481,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "night",
+    tags: ["night"],
     feedRank: 82546,
   },
   {
@@ -505,7 +505,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 83041,
   },
   {
@@ -525,7 +525,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 87914,
   },
   {
@@ -547,7 +547,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "blue",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 89564,
   },
   {
@@ -569,7 +569,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 89611,
   },
   {
@@ -588,7 +588,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "still",
+    tags: ["still"],
     feedRank: 92848,
   },
   {
@@ -611,7 +611,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 93603,
   },
   {
@@ -631,7 +631,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 107345,
   },
   {
@@ -653,7 +653,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 109808,
   },
   {
@@ -675,7 +675,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 110685,
   },
   {
@@ -697,7 +697,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "night",
+    tags: ["night"],
     feedRank: 119621,
   },
   {
@@ -719,7 +719,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "purple",
-    topic: "night",
+    tags: ["night"],
     feedRank: 123071,
   },
   {
@@ -741,7 +741,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 136623,
   },
   {
@@ -763,7 +763,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 142190,
   },
   {
@@ -785,7 +785,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "night",
+    tags: ["night"],
     feedRank: 156667,
   },
   {
@@ -807,7 +807,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "white",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 158752,
   },
   {
@@ -829,7 +829,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 159879,
   },
   {
@@ -851,7 +851,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "yellow",
-    topic: "people",
+    tags: ["people"],
     feedRank: 161670,
   },
   {
@@ -873,7 +873,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "people",
+    tags: ["people"],
     feedRank: 165450,
   },
   {
@@ -896,7 +896,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "still",
+    tags: ["still"],
     feedRank: 167726,
   },
   {
@@ -919,7 +919,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 173690,
   },
   {
@@ -941,7 +941,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 176218,
   },
   {
@@ -964,7 +964,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "white",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 188092,
   },
   {
@@ -986,7 +986,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 192656,
   },
   {
@@ -1008,7 +1008,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "night",
+    tags: ["night"],
     feedRank: 197175,
   },
   {
@@ -1032,7 +1032,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 211449,
   },
   {
@@ -1055,7 +1055,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 217481,
   },
   {
@@ -1077,7 +1077,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 231200,
   },
   {
@@ -1096,7 +1096,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 231834,
   },
   {
@@ -1118,7 +1118,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 234844,
   },
   {
@@ -1140,7 +1140,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "night",
+    tags: ["night"],
     feedRank: 234895,
   },
   {
@@ -1162,7 +1162,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "white",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 236669,
   },
   {
@@ -1182,7 +1182,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 245276,
   },
   {
@@ -1204,7 +1204,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 255067,
   },
   {
@@ -1227,7 +1227,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 255964,
   },
   {
@@ -1249,7 +1249,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 258158,
   },
   {
@@ -1271,7 +1271,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 261063,
   },
   {
@@ -1293,7 +1293,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 275383,
   },
   {
@@ -1314,7 +1314,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 276294,
   },
   {
@@ -1336,7 +1336,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "red",
-    topic: "still",
+    tags: ["still"],
     feedRank: 289701,
   },
   {
@@ -1357,7 +1357,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 290206,
   },
   {
@@ -1379,7 +1379,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 294254,
   },
   {
@@ -1402,7 +1402,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 299134,
   },
   {
@@ -1424,7 +1424,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "green",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 299532,
   },
   {
@@ -1447,7 +1447,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 300542,
   },
   {
@@ -1469,7 +1469,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 304391,
   },
   {
@@ -1488,7 +1488,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 306877,
   },
   {
@@ -1511,7 +1511,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 312225,
   },
   {
@@ -1534,7 +1534,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 318025,
   },
   {
@@ -1556,7 +1556,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 323239,
   },
   {
@@ -1579,7 +1579,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 330971,
   },
   {
@@ -1601,7 +1601,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "red",
-    topic: "still",
+    tags: ["still"],
     feedRank: 331843,
   },
   {
@@ -1621,7 +1621,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 333190,
   },
   {
@@ -1641,7 +1641,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 334633,
   },
   {
@@ -1663,7 +1663,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 335066,
   },
   {
@@ -1685,7 +1685,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 339062,
   },
   {
@@ -1707,7 +1707,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "white",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 339687,
   },
   {
@@ -1729,7 +1729,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 340217,
   },
   {
@@ -1752,7 +1752,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 343041,
   },
   {
@@ -1775,7 +1775,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "still",
+    tags: ["still"],
     feedRank: 363855,
   },
   {
@@ -1798,7 +1798,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "white",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 368164,
   },
   {
@@ -1821,7 +1821,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "squarish",
     colorBucket: "black",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 371461,
   },
   {
@@ -1843,7 +1843,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 372106,
   },
   {
@@ -1865,7 +1865,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "night",
+    tags: ["night"],
     feedRank: 376375,
   },
   {
@@ -1887,7 +1887,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 381422,
   },
   {
@@ -1909,7 +1909,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 399405,
   },
   {
@@ -1932,7 +1932,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "blue",
-    topic: "people",
+    tags: ["people"],
     feedRank: 403812,
   },
   {
@@ -1954,7 +1954,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 408880,
   },
   {
@@ -1976,7 +1976,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 418342,
   },
   {
@@ -1999,7 +1999,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 422081,
   },
   {
@@ -2022,7 +2022,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "red",
-    topic: "still",
+    tags: ["still"],
     feedRank: 431751,
   },
   {
@@ -2044,7 +2044,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "blue",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 431960,
   },
   {
@@ -2067,7 +2067,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 443853,
   },
   {
@@ -2089,7 +2089,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 448486,
   },
   {
@@ -2111,7 +2111,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "still",
+    tags: ["still"],
     feedRank: 460317,
   },
   {
@@ -2133,7 +2133,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 461190,
   },
   {
@@ -2155,7 +2155,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 463030,
   },
   {
@@ -2178,7 +2178,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 464390,
   },
   {
@@ -2200,7 +2200,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 467262,
   },
   {
@@ -2222,7 +2222,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 479649,
   },
   {
@@ -2244,7 +2244,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 493595,
   },
   {
@@ -2264,7 +2264,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 503960,
   },
   {
@@ -2287,7 +2287,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "still",
+    tags: ["still"],
     feedRank: 506254,
   },
   {
@@ -2309,7 +2309,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 507106,
   },
   {
@@ -2331,7 +2331,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 507770,
   },
   {
@@ -2351,7 +2351,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 508427,
   },
   {
@@ -2374,7 +2374,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 514303,
   },
   {
@@ -2394,7 +2394,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 515641,
   },
   {
@@ -2416,7 +2416,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 516351,
   },
   {
@@ -2438,7 +2438,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 517322,
   },
   {
@@ -2460,7 +2460,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 518495,
   },
   {
@@ -2482,7 +2482,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 520224,
   },
   {
@@ -2504,7 +2504,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 532480,
   },
   {
@@ -2526,7 +2526,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "red",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 548642,
   },
   {
@@ -2549,7 +2549,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 561101,
   },
   {
@@ -2571,7 +2571,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 561178,
   },
   {
@@ -2593,7 +2593,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "yellow",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 562632,
   },
   {
@@ -2612,7 +2612,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 565899,
   },
   {
@@ -2634,7 +2634,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "blue",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 566537,
   },
   {
@@ -2656,7 +2656,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 569721,
   },
   {
@@ -2678,7 +2678,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 570497,
   },
   {
@@ -2700,7 +2700,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "yellow",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 572996,
   },
   {
@@ -2723,7 +2723,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 576756,
   },
   {
@@ -2746,7 +2746,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 580985,
   },
   {
@@ -2768,7 +2768,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 585605,
   },
   {
@@ -2790,7 +2790,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 593330,
   },
   {
@@ -2812,7 +2812,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "red",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 608102,
   },
   {
@@ -2834,7 +2834,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "red",
-    topic: "still",
+    tags: ["still"],
     feedRank: 609292,
   },
   {
@@ -2856,7 +2856,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "still",
+    tags: ["still"],
     feedRank: 613009,
   },
   {
@@ -2878,7 +2878,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 615631,
   },
   {
@@ -2901,7 +2901,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 615812,
   },
   {
@@ -2921,7 +2921,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "still",
+    tags: ["still"],
     feedRank: 618662,
   },
   {
@@ -2941,7 +2941,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "still",
+    tags: ["still"],
     feedRank: 618717,
   },
   {
@@ -2964,7 +2964,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "magenta",
-    topic: "still",
+    tags: ["still"],
     feedRank: 622914,
   },
   {
@@ -2986,7 +2986,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 624697,
   },
   {
@@ -3008,7 +3008,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 632367,
   },
   {
@@ -3030,7 +3030,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 639690,
   },
   {
@@ -3049,7 +3049,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 641534,
   },
   {
@@ -3071,7 +3071,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "still",
+    tags: ["still"],
     feedRank: 654782,
   },
   {
@@ -3094,7 +3094,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 681024,
   },
   {
@@ -3116,7 +3116,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 687247,
   },
   {
@@ -3138,7 +3138,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 696570,
   },
   {
@@ -3160,7 +3160,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "magenta",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 697646,
   },
   {
@@ -3179,7 +3179,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 697719,
   },
   {
@@ -3199,7 +3199,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 698056,
   },
   {
@@ -3221,7 +3221,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 698500,
   },
   {
@@ -3244,7 +3244,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "green",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 703404,
   },
   {
@@ -3266,7 +3266,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 710167,
   },
   {
@@ -3288,7 +3288,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 712457,
   },
   {
@@ -3312,7 +3312,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 712731,
   },
   {
@@ -3334,7 +3334,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 717416,
   },
   {
@@ -3356,7 +3356,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 719361,
   },
   {
@@ -3378,7 +3378,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "purple",
-    topic: "night",
+    tags: ["night"],
     feedRank: 720133,
   },
   {
@@ -3400,7 +3400,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 724744,
   },
   {
@@ -3419,7 +3419,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 728545,
   },
   {
@@ -3441,7 +3441,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "night",
+    tags: ["night"],
     feedRank: 732617,
   },
   {
@@ -3463,7 +3463,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "green",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 746387,
   },
   {
@@ -3483,7 +3483,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 755057,
   },
   {
@@ -3502,7 +3502,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "night",
+    tags: ["night"],
     feedRank: 759557,
   },
   {
@@ -3524,7 +3524,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "still",
+    tags: ["still"],
     feedRank: 770210,
   },
   {
@@ -3546,7 +3546,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "night",
+    tags: ["night"],
     feedRank: 771713,
   },
   {
@@ -3569,7 +3569,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 776561,
   },
   {
@@ -3589,7 +3589,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 785849,
   },
   {
@@ -3612,7 +3612,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 786508,
   },
   {
@@ -3635,7 +3635,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "squarish",
     colorBucket: "black",
-    topic: "still",
+    tags: ["still"],
     feedRank: 787908,
   },
   {
@@ -3657,7 +3657,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 796242,
   },
   {
@@ -3676,7 +3676,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "still",
+    tags: ["still"],
     feedRank: 796637,
   },
   {
@@ -3696,7 +3696,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "red",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 801681,
   },
   {
@@ -3718,7 +3718,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "still",
+    tags: ["still"],
     feedRank: 806509,
   },
   {
@@ -3740,7 +3740,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 814356,
   },
   {
@@ -3762,7 +3762,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 816149,
   },
   {
@@ -3784,7 +3784,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "night",
+    tags: ["night"],
     feedRank: 817129,
   },
   {
@@ -3806,7 +3806,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "purple",
-    topic: "night",
+    tags: ["night"],
     feedRank: 818022,
   },
   {
@@ -3825,7 +3825,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "yellow",
-    topic: "still",
+    tags: ["still"],
     feedRank: 820263,
   },
   {
@@ -3847,7 +3847,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "red",
-    topic: "still",
+    tags: ["still"],
     feedRank: 823043,
   },
   {
@@ -3867,7 +3867,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 824950,
   },
   {
@@ -3890,7 +3890,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "night",
+    tags: ["night"],
     feedRank: 832389,
   },
   {
@@ -3909,7 +3909,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "blue",
-    topic: "forest",
+    tags: ["forest"],
     feedRank: 839118,
   },
   {
@@ -3931,7 +3931,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "squarish",
     colorBucket: "black_and_white",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 839376,
   },
   {
@@ -3954,7 +3954,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 852015,
   },
   {
@@ -3975,7 +3975,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "yellow",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 860082,
   },
   {
@@ -3997,7 +3997,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 869662,
   },
   {
@@ -4016,7 +4016,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black_and_white",
-    topic: "people",
+    tags: ["people"],
     feedRank: 875420,
   },
   {
@@ -4038,7 +4038,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 878133,
   },
   {
@@ -4057,7 +4057,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 886250,
   },
   {
@@ -4079,7 +4079,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 889889,
   },
   {
@@ -4102,7 +4102,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 890277,
   },
   {
@@ -4124,7 +4124,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black",
-    topic: "night",
+    tags: ["night"],
     feedRank: 891715,
   },
   {
@@ -4147,7 +4147,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "white",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 894582,
   },
   {
@@ -4169,7 +4169,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 895834,
   },
   {
@@ -4191,7 +4191,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "orange",
-    topic: "still",
+    tags: ["still"],
     feedRank: 909955,
   },
   {
@@ -4211,7 +4211,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 910538,
   },
   {
@@ -4233,7 +4233,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "orange",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 911268,
   },
   {
@@ -4255,7 +4255,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "people",
+    tags: ["people"],
     feedRank: 911787,
   },
   {
@@ -4277,7 +4277,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "people",
+    tags: ["people"],
     feedRank: 916600,
   },
   {
@@ -4300,7 +4300,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "teal",
-    topic: "night",
+    tags: ["night"],
     feedRank: 922751,
   },
   {
@@ -4322,7 +4322,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "teal",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 925650,
   },
   {
@@ -4344,7 +4344,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "squarish",
     colorBucket: "magenta",
-    topic: "still",
+    tags: ["still"],
     feedRank: 929408,
   },
   {
@@ -4366,7 +4366,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "magenta",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 930488,
   },
   {
@@ -4388,7 +4388,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 937625,
   },
   {
@@ -4407,7 +4407,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "yellow",
-    topic: "mountains",
+    tags: ["mountains"],
     feedRank: 942868,
   },
   {
@@ -4426,7 +4426,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "yellow",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 972932,
   },
   {
@@ -4448,7 +4448,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "black",
-    topic: "animals",
+    tags: ["animals"],
     feedRank: 975561,
   },
   {
@@ -4470,7 +4470,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "red",
-    topic: "cities",
+    tags: ["cities"],
     feedRank: 979987,
   },
   {
@@ -4492,7 +4492,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "portrait",
     colorBucket: "white",
-    topic: "coast",
+    tags: ["coast"],
     feedRank: 980897,
   },
   {
@@ -4515,7 +4515,7 @@ export const FIXTURE_PINS: readonly PhotoRow[] = [
     cdnKey: null,
     orientation: "landscape",
     colorBucket: "black_and_white",
-    topic: "interiors",
+    tags: ["interiors"],
     feedRank: 996724,
   },
 ];

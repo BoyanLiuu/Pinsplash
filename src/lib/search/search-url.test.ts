@@ -135,12 +135,23 @@ describe("searchHref", () => {
     ).toBe("/search?q=fog&orientation=portrait&color=blue");
   });
 
-  it("omits what is not set, and is bare with nothing set", () => {
+  it("omits what is not set, and sends an empty query home", () => {
     expect(searchHref({ q: "fog", orientation: null, color: null })).toBe(
       "/search?q=fog",
     );
-    expect(searchHref({ q: "", orientation: null, color: null })).toBe(
-      "/search",
+
+    /**
+     * **`/` and not `/search`**, which this asserted until 8 December 2026.
+     * With the landing deleted, `/search` with no query redirects to the feed —
+     * so returning it handed callers a URL that bounces, and one caller took it:
+     * clearing the field threw the reader out of their results mid-word and
+     * dropped focus to `<body>`. The rule "an empty query is not a search" has
+     * one owner again.
+     */
+    expect(searchHref({ q: "", orientation: null, color: null })).toBe("/");
+    // Filters without words are not a search either, so nothing is carried.
+    expect(searchHref({ q: "", orientation: "portrait", color: "blue" })).toBe(
+      "/",
     );
   });
 

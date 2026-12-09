@@ -3,7 +3,6 @@
 import { useDeviceList } from "@/lib/device/store";
 import { orientationFor, type Pin } from "@/lib/feed/pin";
 import { photoHref } from "@/lib/feed/photo-href";
-import type { Topic } from "@/lib/feed/topics";
 import type { Measured } from "@/lib/uploads/read-file";
 import { UPLOAD_ID_PREFIX } from "@/lib/uploads/id";
 
@@ -106,13 +105,14 @@ export const uploadToPin = ({
   measured,
   altText,
   title,
-  topic,
+  tags,
 }: {
   id: string;
   measured: Measured;
   altText: string;
   title: string;
-  topic: Topic;
+  /** Already normalised and capped by `normaliseTags`. */
+  tags: readonly string[];
 }): Pin => ({
   id,
   title: title.trim() === "" ? null : title.trim(),
@@ -125,7 +125,7 @@ export const uploadToPin = ({
   // "Landscape" while an identical library row read "Square" — and orientation
   // is a search filter, so the two would disagree about what matches.
   orientation: orientationFor(measured.width, measured.height),
-  topic,
+  tags,
   images: {
     [`${measured.width}x`]: {
       width: measured.width,
@@ -138,6 +138,10 @@ export const uploadToPin = ({
     // invented. The service milestone replaces this with the uploader's.
     label: "You",
     creator: null,
+    // An upload is ours to serve, so there is no third party to notify when
+    // someone downloads it.
+    // The reader's own file: nobody to notify, nothing to wait for.
+    download: { kind: "direct" },
     creatorUrl: null,
     // Its own page, because there is no page on anyone else's site to point
     // at — through `photoHref`, which owns the encoding decision.

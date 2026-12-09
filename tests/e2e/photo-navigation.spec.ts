@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openWall } from "./helpers/wall";
+import { gotoWall, openOverlay, openWall } from "./helpers/wall";
 
 /**
  * Opening an image from the wall.
@@ -62,4 +62,81 @@ test("an unknown image id shows the not-found state, not a crash", async ({
   await expect(
     page.getByRole("link", { name: "Back to the feed" }),
   ).toBeVisible();
+});
+
+test("stepping to the next photo keeps the same dialog, not a new one", async ({
+  page,
+}) => {
+  /**
+   * **The bug this is here for, in the reader's words: "when we navigate
+   * between next or prev, we dont want to close the modal and reopen, it feels
+   * like a glitch" (Boyan, 8 December 2026).** It was exactly that. The
+   * `Dialog` was owned by the intercepted *page*, so every change of `[id]`
+   * unmounted one dialog and mounted another: measured frame by frame, 17 of
+   * the ~70 frames in a step had no panel on screen at all, and the stale
+   * panels piled up in the DOM three deep.
+   *
+   * The fix moved the dialog to `@modal`'s own layout — a fixed position in
+   * the tree, where `(.)photo/[id]`'s layout was not, which was tried first and
+   * measured still remounting. So the two assertions are the two halves of
+   * that: the dialog's node survives the step, and there is only ever one.
+   *
+   * It asserts on the node's identity rather than on an animation, because the
+   * animation is a symptom and the identity is the thing. A screenshot
+   * comparison would be slower, flakier, and would still pass if the panel were
+   * rebuilt identically.
+   */
+  await gotoWall(page, WIDTH);
+  // `openOverlay`, not a seventh hand-written copy of click-then-wait: the
+  // helper's own comment counts the six it replaced, and it forces every spec
+  // through `tileInView` so Playwright's scroll-into-view cannot move the feed
+  // under the test.
+  await openOverlay(page);
+
+  const panel = page.getByRole("dialog");
+  const next = panel.getByRole("button", { name: /^Next photo/ });
+  await expect(next).toBeVisible();
+
+  // Stamped on the live node, so "the same dialog" is a fact about this element
+  // rather than about what is on screen looking similar.
+  await panel.evaluate((node) => {
+    node.dataset.stepProbe = "same";
+  });
+  const before = page.url();
+
+  await next.click();
+  await expect(page).not.toHaveURL(before);
+
+  await expect(
+    page.locator('[role="dialog"][data-step-probe="same"]'),
+  ).toBeVisible();
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+
+  // And again, because the leak grew per step: one step could look fine while
+  // the third left three panels behind.
+  await panel.getByRole("button", { name: /^Next photo/ }).click();
+  await expect(
+    page.locator('[role="dialog"][data-step-probe="same"]'),
+  ).toBeVisible();
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+});
+
+test("a cold load of a photo URL has no overlay over the page", async ({
+  page,
+}) => {
+  /**
+   * **The failure mode the fix could have introduced.** The overlay now lives
+   * in the `@modal` slot's layout and decides whether to render from the
+   * pathname — and a cold load of `/photo/x` has that pathname while the slot
+   * itself falls back to `default.tsx`, which renders nothing. An empty panel
+   * over the real page is what that would look like.
+   *
+   * It does not happen, and this is the assertion that keeps it that way: it is
+   * one `goto` on a page the suite already loads, and the alternative is
+   * finding out from a shared link.
+   */
+  await page.goto("/photo/unsplash:fVqKjePcClo");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+  await expect(page.locator(".photo-nav")).toHaveCount(0);
 });

@@ -11,6 +11,7 @@ import {
 } from "@/lib/feed/fetch-page";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/page-limits";
 import type { Pin } from "@/lib/feed/pin";
+import { isTopic } from "@/lib/feed/topics";
 import { useUploads } from "@/lib/uploads/session";
 
 /**
@@ -80,9 +81,9 @@ const UploadDetailFor = ({ pin }: { pin: Pin }) => {
    * Related images by the upload's own topic.
    *
    * **An approximation, and a declared one.** The server ranks related images
-   * by shared topic *and then* by shared words in the title; an upload has no
-   * row for that query to rank against, so this asks for its topic through the
-   * feed kind that already exists rather than inventing a sixth one.
+   * by shared tags *and then* by shared words in the title; an upload has no
+   * row for that query to rank against, so this asks for one of its own tags
+   * through the feed kind that already exists rather than inventing a sixth.
    *
    * **Its own cache key, emphatically not `feedKey`.** `useFeed` keys an
    * `useInfiniteQuery` on exactly that value, so sharing it put two
@@ -92,12 +93,24 @@ const UploadDetailFor = ({ pin }: { pin: Pin }) => {
    * of the cache's lifetime. A review caught it, and it would have been a
    * brutal thing to debug from the symptom.
    */
+  /**
+   * The first of the upload's tags that names a feed tab, if any.
+   *
+   * Since a topic is a tag, an upload tagged `coast` has a topic feed to draw
+   * related images from — and one tagged only "teal, flat" has none, which is a
+   * real state rather than a gap. `null` means no related wall, which is
+   * honester than filling it from an arbitrary tab.
+   */
+  const topic = pin.tags.find((tag) => isTopic(tag)) ?? null;
+
   const related = useQuery({
-    queryKey: ["upload-related", pin.topic],
+    queryKey: ["upload-related", topic],
     ...FEED_QUERY_OPTIONS,
+    enabled: topic !== null,
     queryFn: async ({ signal }) => {
+      if (topic === null) return [];
       const page = await fetchFeedPage(
-        feedPageUrl({ kind: "topic", topic: pin.topic }, null, FIRST_PAGE_SIZE),
+        feedPageUrl({ kind: "topic", topic }, null, FIRST_PAGE_SIZE),
         signal,
       );
       return page.pins;
