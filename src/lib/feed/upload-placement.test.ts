@@ -13,7 +13,7 @@ import { belongsInFeed } from "@/lib/feed/upload-placement";
  * them it decides the feed tab, so this is the function that has to mean it.
  */
 
-const upload = { id: "upload:1", tags: ["coast"] } as unknown as Pin;
+const upload = { id: "upload:1", tags: ["water"] } as unknown as Pin;
 
 describe("belongsInFeed", () => {
   it("puts an upload at the front of the editorial feed", () => {
@@ -21,7 +21,7 @@ describe("belongsInFeed", () => {
   });
 
   it("puts it under its own topic and no other", () => {
-    expect(belongsInFeed({ kind: "topic", topic: "coast" }, upload)).toBe(true);
+    expect(belongsInFeed({ kind: "topic", topic: "water" }, upload)).toBe(true);
     expect(belongsInFeed({ kind: "topic", topic: "cities" }, upload)).toBe(
       false,
     );
@@ -30,7 +30,7 @@ describe("belongsInFeed", () => {
   it("keeps it out of search, whatever the query", () => {
     // Not an oversight: matching a query is ranking, and the count above the
     // results comes from a server that has never heard of this image.
-    for (const q of ["coast", "teal", ""]) {
+    for (const q of ["water", "teal", ""]) {
       expect(belongsInFeed({ kind: "search", q }, upload), q).toBe(false);
     }
   });

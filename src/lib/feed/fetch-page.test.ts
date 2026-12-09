@@ -65,8 +65,8 @@ describe("feedPageUrl", () => {
       size: "32",
     });
     expect(
-      params(feedPageUrl({ kind: "topic", topic: "forest" }, null, 16)),
-    ).toEqual({ kind: "topic", topic: "forest", size: "16" });
+      params(feedPageUrl({ kind: "topic", topic: "landscapes" }, null, 16)),
+    ).toEqual({ kind: "topic", topic: "landscapes", size: "16" });
     expect(
       params(feedPageUrl({ kind: "related", relatedTo: "aic:1" }, null, 16)),
     ).toEqual({ kind: "related", relatedTo: "aic:1", size: "16" });
@@ -211,17 +211,17 @@ describe("feedKey", () => {
   it("gives every kind of feed its own key", () => {
     const keys = [
       key({ kind: "home" }),
-      key({ kind: "topic", topic: "forest" }),
-      key({ kind: "search", q: "forest" }),
-      key({ kind: "related", relatedTo: "forest" }),
+      key({ kind: "topic", topic: "landscapes" }),
+      key({ kind: "search", q: "landscapes" }),
+      key({ kind: "related", relatedTo: "landscapes" }),
     ];
-    // Four kinds that all mention "forest" and must not collide.
+    // Four kinds that all mention "landscapes" and must not collide.
     expect(new Set(keys).size).toBe(4);
   });
 
   it("separates two topics", () => {
-    expect(key({ kind: "topic", topic: "forest" })).not.toBe(
-      key({ kind: "topic", topic: "coast" }),
+    expect(key({ kind: "topic", topic: "landscapes" })).not.toBe(
+      key({ kind: "topic", topic: "water" }),
     );
   });
 

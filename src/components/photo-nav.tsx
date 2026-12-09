@@ -82,8 +82,8 @@ export const PhotoNav = ({ pinId }: { pinId: string }) => {
         icon={ChevronLeft}
         label={
           previous === null
-            ? "Previous photo, none before this one"
-            : `Previous photo, ${position - 1} of ${total}`
+            ? "Previous artwork, none before this one"
+            : `Previous artwork, ${position - 1} of ${total}`
         }
       />
       <Step
@@ -91,8 +91,8 @@ export const PhotoNav = ({ pinId }: { pinId: string }) => {
         icon={ChevronRight}
         label={
           next === null
-            ? "Next photo, none after this one"
-            : `Next photo, ${position + 1} of ${total}`
+            ? "Next artwork, none after this one"
+            : `Next artwork, ${position + 1} of ${total}`
         }
       />
     </div>
@@ -109,10 +109,10 @@ export const PhotoNav = ({ pinId }: { pinId: string }) => {
  * and `:last-of-type` still pick out the left and right edges.
  *
  * The position goes in the *name* rather than beside the icon: a screen reader
- * gets "Previous photo, 1 of 40" where a sighted reader gets the counter in the
+ * gets "Previous artwork, 1 of 40" where a sighted reader gets the counter in the
  * panel. **And no position at the ends**, where there is no photograph to
- * number — the first image announced "Previous photo, 0 of 40" and the last
- * "Next photo, 41 of 40", a control describing somewhere that does not exist. A
+ * number — the first image announced "Previous artwork, 0 of 40" and the last
+ * "Next artwork, 41 of 40", a control describing somewhere that does not exist. A
  * review caught both, which is why the whole name is the caller's to compute.
  *
  * `aria-disabled`, not `disabled`: readable and reachable at either end, so the

@@ -35,7 +35,7 @@ export const FeedLoading = () => (
   <FeedStatusRow role="status" data-feed-loading>
     <span className="flex items-center">
       <span className="size-4 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" />
-      <span className="ml-3">Loading more photos…</span>
+      <span className="ml-3">Loading more artworks…</span>
     </span>
   </FeedStatusRow>
 );
@@ -69,7 +69,7 @@ export const FeedError = ({ onRetry }: { onRetry: () => void }) => (
   // into every page, so `getByRole("alert")` matches that instead and a spec
   // written against it passes before this ever renders.
   <FeedStatusRow role="alert" data-feed-error>
-    <p>Could not load more photos.</p>
+    <p>Could not load more artworks.</p>
     {/* shadcn's own button, not a hand-styled one: the radius, the focus ring
         and the height are the ones every other control in the app uses. */}
     <Button variant="outline" size="sm" onClick={onRetry}>

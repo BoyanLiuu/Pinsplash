@@ -140,7 +140,7 @@ test("an empty board says what to do", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Nothing saved here yet" }),
   ).toBeVisible();
-  await expect(page.getByText("0 photos")).toBeVisible();
+  await expect(page.getByText("0 artworks")).toBeVisible();
   // The empty state, not an error: a board with nothing in it is a board the
   // reader just made, which is the most common board there is.
   await expect(

@@ -12,7 +12,7 @@ import {
  *
  * **This is the test the array shape was chosen against.** `tags` replaced a
  * `topic` column on 8 December, and the one thing that change could have cost
- * us is the feed's keyset cursor: `WHERE tags @> ARRAY['coast']` has to page on
+ * us is the feed's keyset cursor: `WHERE tags @> ARRAY['water']` has to page on
  * `(feed_rank, id)` exactly as equality on a column did. A join table would have
  * put that cursor behind an aggregate. So the questions here are whether the
  * containment query pages correctly across a boundary, and whether it can use
@@ -28,12 +28,12 @@ import {
 /** Six rows, three of them under `coast`, with ranks that interleave. */
 const seed = async (client: Parameters<typeof insertPhoto>[0]) => {
   const rows = [
-    { id: "unsplash:a", feed_rank: -10, tags: ["coast", "sea"] },
+    { id: "unsplash:a", feed_rank: -10, tags: ["water", "sea"] },
     { id: "unsplash:b", feed_rank: -9, tags: ["cities"] },
-    { id: "unsplash:c", feed_rank: -8, tags: ["coast", "night"] },
-    { id: "unsplash:d", feed_rank: -7, tags: ["forest"] },
-    { id: "unsplash:e", feed_rank: -6, tags: ["coast"] },
-    { id: "unsplash:f", feed_rank: -5, tags: ["still"] },
+    { id: "unsplash:c", feed_rank: -8, tags: ["water", "religion"] },
+    { id: "unsplash:d", feed_rank: -7, tags: ["landscapes"] },
+    { id: "unsplash:e", feed_rank: -6, tags: ["water"] },
+    { id: "unsplash:f", feed_rank: -5, tags: ["vessels"] },
   ];
   for (const row of rows) await insertPhoto(client, validPhoto(row));
 };
@@ -46,7 +46,7 @@ describe.skipIf(!dbTestsEnabled)("tags containment and paging", () => {
       await seed(client);
       const { rows } = await client.query<{ id: string }>(
         `${COAST} AND feed_rank < 0 ORDER BY feed_rank`,
-        ["coast"],
+        ["water"],
       );
       expect(rows.map((r) => r.id)).toEqual([
         "unsplash:a",
@@ -77,7 +77,7 @@ describe.skipIf(!dbTestsEnabled)("tags containment and paging", () => {
              ${afterRank === null ? "" : "AND (feed_rank, id) > ($2, $3)"}
            ORDER BY feed_rank, id
            LIMIT 2`,
-          afterRank === null ? ["coast"] : ["coast", afterRank, afterId],
+          afterRank === null ? ["water"] : ["water", afterRank, afterId],
         );
         return rows;
       };
@@ -115,7 +115,7 @@ describe.skipIf(!dbTestsEnabled)("tags containment and paging", () => {
       await client.query("SET LOCAL enable_seqscan = off");
       const { rows } = await client.query<{ plan: string }>(
         `EXPLAIN (FORMAT TEXT) ${COAST}`,
-        ["coast"],
+        ["water"],
       );
       const plan = rows
         .map((r) => r["QUERY PLAN" as keyof typeof r])

@@ -55,7 +55,7 @@ test("deleting asks first, and says what is lost", async ({ page }) => {
   // Named, and specific about the count: "are you sure?" tells the reader
   // nothing they did not already know.
   await expect(confirm).toContainText("Delete “Blue hour”?");
-  await expect(confirm).toContainText("3 photos");
+  await expect(confirm).toContainText("3 artworks");
   // And explicit that the photographs survive, which is what people fear for.
   await expect(confirm).toContainText("stay in the library");
 });

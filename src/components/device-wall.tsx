@@ -7,7 +7,7 @@ import { Masonry } from "@/components/masonry";
 import { RememberOpenedFrom } from "@/components/remember-opened-from";
 import { DeadEnd } from "@/components/text-panel";
 import { type ReadableDeviceStore, useDeviceList } from "@/lib/device/store";
-import { photoCount } from "@/lib/format/counts";
+import { artworkCount } from "@/lib/format/counts";
 import { usePinsByIds } from "@/lib/feed/use-pins-by-ids";
 import { computeFirstPaint } from "@/lib/masonry/first-paint";
 
@@ -172,7 +172,7 @@ export const DeviceWall = ({
     <>
       <div className="flex items-center justify-between pb-4">
         <p className="text-sm text-muted-foreground">
-          {photoCount(pins.length)}
+          {artworkCount(pins.length)}
         </p>
         {action}
       </div>

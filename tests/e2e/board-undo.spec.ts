@@ -40,15 +40,15 @@ test("Undo puts the photo back in the position it left", async ({ page }) => {
     IDS[3],
     IDS[4],
   ]);
-  await expect(page.getByText("4 photos")).toBeVisible();
+  await expect(page.getByText("4 artworks")).toBeVisible();
   // `ux-23` says so in the header too, for a reader whose attention is there.
-  await expect(page.getByText("Photo removed")).toBeVisible();
+  await expect(page.getByText("Artwork removed")).toBeVisible();
 
   await page.getByRole("button", { name: "Undo" }).click();
 
   expect(await storedOrder(page, BOARD_ID)).toEqual(IDS);
   expect(await boardOrder(page)).toEqual(IDS);
-  await expect(page.getByText("5 photos")).toBeVisible();
+  await expect(page.getByText("5 artworks")).toBeVisible();
 });
 
 test("the offer sits in the removed photo's own slot, and nothing else moves", async ({

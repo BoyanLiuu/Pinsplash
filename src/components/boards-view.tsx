@@ -14,7 +14,11 @@ import type { Pin } from "@/lib/feed/pin";
 import { boardsStore, createBoard } from "@/lib/collections/boards";
 import { useBoardCovers } from "@/lib/collections/use-board-covers";
 import { useDeviceList } from "@/lib/device/store";
-import { boardCount, photoCount, savedPhotoCount } from "@/lib/format/counts";
+import {
+  boardCount,
+  artworkCount,
+  savedArtworkCount,
+} from "@/lib/format/counts";
 import { BOARD_CARD_MAX, BOARD_CARD_MIN } from "@/lib/images/sizes";
 
 /**
@@ -53,7 +57,7 @@ export const BoardsView = () => {
           <p className="mt-1 text-sm text-muted-foreground">
             {boardCount(boards.length)}
             {" · "}
-            {savedPhotoCount(saved)}
+            {savedArtworkCount(saved)}
           </p>
         </div>
         <Button onClick={() => setCreating(true)}>
@@ -78,7 +82,7 @@ export const BoardsView = () => {
            not more helpful than one with none. */
         <DeadEnd
           title="No boards yet"
-          body="A board is a group of photographs you arrange yourself. Save an image from the feed to make your first one, or use New board above."
+          body="A board is a group of artworks you arrange yourself. Save an artwork from the feed to make your first one, or use New board above."
         />
       ) : (
         <ul className="board-grid" style={BOARD_GRID_VARS}>
@@ -148,7 +152,7 @@ const BoardCard = ({ board, pins }: { board: Board; pins: readonly Pin[] }) => (
     <BoardCover pins={pins} />
     <span className="mt-3 block font-medium">{board.name}</span>
     <span className="mt-0.5 block text-sm text-muted-foreground">
-      {photoCount(board.pinIds.length)}
+      {artworkCount(board.pinIds.length)}
     </span>
   </Link>
 );

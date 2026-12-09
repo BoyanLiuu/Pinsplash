@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { EAGER_TILES } from "@/lib/images/preload";
-import { AIC_ORIGIN, UNSPLASH_ORIGIN } from "@/lib/images/resolve-images";
+import { AIC_ORIGIN } from "@/lib/images/resolve-images";
 
 import { gotoWall, mountedCount } from "./helpers/wall";
 
@@ -21,9 +21,7 @@ import { gotoWall, mountedCount } from "./helpers/wall";
  * `hydration-no-shift` stayed green. Only decoding the bytes can.
  */
 
-test("decodes an image from each source, with no blocked requests", async ({
-  page,
-}) => {
+test("decodes an image, with no blocked requests", async ({ page }) => {
   const failures: string[] = [];
   page.on("requestfailed", (request) => {
     if (request.resourceType() === "image") {
@@ -76,15 +74,30 @@ test("decodes an image from each source, with no blocked requests", async ({
     `image requests the browser refused: ${failures.join("\n")}`,
   ).toEqual([]);
 
-  // Both libraries are represented on the first screen, so a regression in
-  // either source's URLs fails this rather than passing on the other's images.
-  // From the module that builds the URLs, not from literals: M12 moves artworks
-  // to our own CDN by changing one branch of `resolveImages`, and a spec with
-  // its own copy of `www.artic.edu` would fail then — inside the image path,
-  // for a change that is supposed to be one branch.
+  /**
+   * **One origin, and it is the museum's** (9 December 2026). This asserted both
+   * `UNSPLASH_ORIGIN` and `AIC_ORIGIN` were on the first screen, which an
+   * artwork-only library can never satisfy.
+   *
+   * From the module that builds the URLs rather than a literal: M12 moves
+   * artworks to our own CDN by changing one branch of `resolveImages`, and a
+   * spec carrying its own copy of `www.artic.edu` would fail then — inside the
+   * image path, for a change that is supposed to be one branch.
+   *
+   * **The user agent is why this test can run at all**, and it took a wrong
+   * diagnosis to learn it. The museum's CDN is behind Cloudflare bot
+   * management: measured, a `HeadlessChrome` user agent is served a
+   * `403 text/html` challenge — "Just a moment…" — which Chrome then refuses
+   * for an `<img>` as an opaque cross-origin body
+   * (`net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin`), and every artwork tile
+   * shows Retry. `playwright.config.ts` sets `devices["Desktop Chrome"]` for
+   * exactly this reason, so the suite sends a real `Chrome/…` string and the
+   * images load. A browser *outside* this config — the MCP automation browser,
+   * for one — sees the whole feed fail, which looks like a product bug and is
+   * not one.
+   */
   const origins = new Set(loaded.map((image) => image.origin));
-  expect(origins).toContain(UNSPLASH_ORIGIN);
-  expect(origins).toContain(AIC_ORIGIN);
+  expect(origins).toEqual(new Set([AIC_ORIGIN]));
 });
 
 test("sends no referrer to either image origin", async ({ page }) => {

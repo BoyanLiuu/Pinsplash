@@ -28,8 +28,8 @@ describe("Cache-Control on a feed page", () => {
   it("is the same for every *shared* feed kind, because none of those varies by viewer", async () => {
     for (const query of [
       "?size=3",
-      "?kind=topic&topic=night&size=3",
-      "?kind=search&q=forest&size=3",
+      "?kind=topic&topic=religion&size=3",
+      "?kind=search&q=woman&size=3",
       "?kind=related&relatedTo=unsplash%3AfVqKjePcClo&size=3",
     ]) {
       const response = await call(query);

@@ -19,7 +19,7 @@ import { clearViewed, viewedStore } from "@/lib/collections/viewed";
 export const HistoryView = () => (
   <DeviceWall
     store={viewedStore}
-    label="Recently viewed photographs and artworks"
+    label="Recently viewed artworks"
     empty={{
       title: "Nothing viewed yet",
       body: "Open a photograph and it will appear here. The last forty are kept, on this device only.",

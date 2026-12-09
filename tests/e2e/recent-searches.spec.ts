@@ -37,7 +37,7 @@ const recentList = (page: Page) =>
  */
 const openSuggestions = async (page: Page) => {
   await gotoWall(page, WIDTH, { path: "/" });
-  await page.getByRole("searchbox", { name: "Search photos" }).focus();
+  await page.getByRole("searchbox", { name: "Search artworks" }).focus();
 };
 
 /**
@@ -66,15 +66,15 @@ const entry = (page: Page, query: string) =>
 test("a search run from the header form is remembered", async ({ page }) => {
   await gotoWall(page, WIDTH, { path: "/" });
 
-  const header = page.getByRole("searchbox", { name: "Search photos" });
-  await header.fill("mountains");
+  const header = page.getByRole("searchbox", { name: "Search artworks" });
+  await header.fill("landscapes");
   await header.press("Enter");
-  await expect(page).toHaveURL(/q=mountains/);
+  await expect(page).toHaveURL(/q=landscapes/);
   await waitForWall(page);
-  await waitForRecent(page, "mountains");
+  await waitForRecent(page, "landscapes");
 
   await openSuggestions(page);
-  await expect(entry(page, "mountains")).toBeVisible();
+  await expect(entry(page, "landscapes")).toBeVisible();
 });
 
 test("a search opened from a link is remembered", async ({ page }) => {
@@ -92,7 +92,7 @@ test("a search with no results is not remembered", async ({ page }) => {
   await page.setViewportSize({ width: WIDTH, height: 900 });
   await page.goto("/search?q=zzzznothingmatchesthis");
   await expect(
-    page.getByRole("heading", { name: /No photos match/ }),
+    page.getByRole("heading", { name: /No artworks match/ }),
   ).toBeVisible();
 
   await openSuggestions(page);
@@ -117,7 +117,7 @@ test("a remembered search can be removed, and stays removed", async ({
   // Across a reload, which is the only proof it was written rather than hidden.
   // Re-opened after it, because the panel is state and a reload clears it.
   await page.reload();
-  await page.getByRole("searchbox", { name: "Search photos" }).focus();
+  await page.getByRole("searchbox", { name: "Search artworks" }).focus();
   await expect(recentList(page)).toHaveCount(0);
 });
 
@@ -133,7 +133,7 @@ test("the list keeps the most recent first, without duplicates", async ({
   // to back and recorded only the first, which is a property of the test rather
   // than of the list. It is also true of a reader who leaves instantly, and
   // deliberately so — the prototype waits 1.2 s before recording at all.
-  for (const q of ["sea", "mountains", "Sea"]) {
+  for (const q of ["sea", "landscapes", "Sea"]) {
     await gotoWall(page, WIDTH, { path: `/search?q=${q}` });
     await waitForRecent(page, q);
   }
@@ -141,6 +141,6 @@ test("the list keeps the most recent first, without duplicates", async ({
 
   await expect(recentList(page).getByRole("listitem").locator("a")).toHaveText([
     "Sea",
-    "mountains",
+    "landscapes",
   ]);
 });

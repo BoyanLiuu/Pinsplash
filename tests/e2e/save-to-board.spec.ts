@@ -119,7 +119,7 @@ test("a board created in the popover holds the photo at once", async ({
   await page.goto("/boards");
   await waitForBoards(page);
   const card = page.locator(".board-card", { hasText: "Cover candidates" });
-  await expect(card).toContainText("1 photo");
+  await expect(card).toContainText("1 artwork");
 });
 
 test("the filter narrows the list, and names the new board for you", async ({

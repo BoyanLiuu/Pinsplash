@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+import { photoHref } from "@/lib/feed/photo-href";
+import { FIXTURE_PINS } from "@/lib/fixtures/pins";
+
 import { gotoWall, openOverlay } from "./helpers/wall";
 
 /**
@@ -47,9 +50,26 @@ const chosenRungs = async (
         .filter(Boolean)
         .sort((a, b) => a - b);
       const needed = drawn * window.devicePixelRatio;
+      /**
+       * The width the browser chose, from whichever URL shape served it.
+       *
+       * **Two shapes, and reading only one is how this spec came to measure
+       * nothing.** Unsplash put the width in a query parameter (`?w=474`); the
+       * museum's IIIF server puts it in the path (`/full/400,/0/default.jpg`).
+       * After the library became artwork-only, `w=` matched nothing, every
+       * entry parsed as 0, the filter below dropped all of them and the failure
+       * read as "no feed tiles were measurable" — which sounds like a layout
+       * bug and is a parser that had gone out of date.
+       */
+      const chose = Number(
+        /[?&]w=(\d+)/.exec(img.currentSrc)?.[1] ??
+          /\/full\/(\d+),/.exec(img.currentSrc)?.[1] ??
+          0,
+      );
+
       return {
         drawn: Math.round(drawn),
-        chose: Number(/w=(\d+)/.exec(img.currentSrc)?.[1] ?? 0),
+        chose,
         ideal: rungs.find((rung) => rung >= needed) ?? rungs[rungs.length - 1],
         url: img.currentSrc,
       };
@@ -151,7 +171,9 @@ test("the detail image picks the ideal rung on a phone", async ({
     deviceScaleFactor: 2,
   });
   const page = await context.newPage();
-  await page.goto("/photo/unsplash%3AfVqKjePcClo");
+  // From the fixture rather than written out: the hand-written id was an
+  // Unsplash one and died with the pivot to museum-only.
+  await page.goto(photoHref(FIXTURE_PINS[0].id));
 
   await expect(page.locator("article img").first()).toBeVisible();
   await expect

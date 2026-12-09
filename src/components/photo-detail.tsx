@@ -157,8 +157,13 @@ const Fact = ({
 );
 
 /**
- * "Photo by X on Unsplash", with each part linked only where there is somewhere
- * to link to.
+ * "Artwork by X, Art Institute of Chicago", with each part linked only where
+ * there is somewhere to link to.
+ *
+ * **"Artwork by", not "Photo by"** (9 December 2026): the library is a museum
+ * collection, and the word is the one the credit is about. The structure is
+ * unchanged — the source's label still comes from `attribution.label`, so this
+ * component still cannot tell where the image came from (Appendix A.1).
  *
  * Its own component because the alternative is a conditional inside a
  * conditional inside the JSX, where the thing that actually varies — whether the
@@ -169,7 +174,7 @@ const Credit = ({ attribution }: { attribution: Attribution }) => (
   <>
     {attribution.creator ? (
       <>
-        Photo by{" "}
+        Artwork by{" "}
         {attribution.creatorUrl ? (
           <a
             href={attribution.creatorUrl}

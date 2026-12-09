@@ -23,7 +23,11 @@ import { newUploadId, uploadSession, uploadToPin } from "@/lib/uploads/session";
 import { MAX_TAGS, normaliseTags } from "@/lib/uploads/tags";
 
 /**
- * Choose an image, describe it, and put it in the feed (M8c).
+ * Choose an artwork, describe it, and put it in the feed (M8c).
+ *
+ * **"Your artwork", not "an image"** (Boyan, 9 December 2026). The library is a
+ * museum collection now, and the gesture this offers a reader is adding their
+ * own work beside it — which is a different invitation from "upload a photo".
  *
  * **Two steps, because the second one needs the first.** Until a file has been
  * decoded there is no shape to preview and no colour to paint, so the form does
@@ -144,7 +148,7 @@ export const UploadView = () => {
 
   return (
     <div className="max-w-2xl py-6">
-      <h1 className="text-2xl font-semibold">Upload an image</h1>
+      <h1 className="text-2xl font-semibold">Upload your artwork</h1>
       {/**
        * **The limit, said once and in advance.** Nothing is stored anywhere:
        * the file never leaves this browser and the feed forgets it on reload.
@@ -152,8 +156,8 @@ export const UploadView = () => {
        * it a bug; a reader told first is being shown a prototype.
        */}
       <p className="mt-2 text-sm text-muted-foreground">
-        Your image stays in this browser — it is not sent anywhere, and the feed
-        forgets it when you reload. Storing uploads for real comes next.
+        Your artwork stays in this browser — it is not sent anywhere, and the
+        feed forgets it when you reload. Storing uploads for real comes next.
       </p>
 
       {/**
@@ -275,7 +279,7 @@ const DropZone = ({
       />
       <ImagePlus aria-hidden className="size-8 text-muted-foreground" />
       <Label htmlFor={inputId} className="upload-drop-label">
-        {busy ? "Reading…" : "Choose an image"}
+        {busy ? "Reading…" : "Choose an artwork"}
       </Label>
       <p className="text-sm text-muted-foreground">
         or drag one here, or paste — JPEG, PNG or WebP, up to 25 MB
@@ -419,7 +423,7 @@ const UploadForm = ({
             {TOPICS.slice(0, 3)
               .map((topic) => topic.slug)
               .join(", ")}{" "}
-            and six more — puts your image under it.
+            and six more — puts your artwork under it.
           </p>
         </div>
 

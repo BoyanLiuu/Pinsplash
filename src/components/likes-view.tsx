@@ -15,7 +15,7 @@ import { likedStore } from "@/lib/collections/liked";
 export const LikesView = () => (
   <DeviceWall
     store={likedStore}
-    label="Liked photographs and artworks"
+    label="Liked artworks"
     empty={{
       title: "Nothing liked yet",
       body: "Hover a photograph in the feed and press the heart. Likes are kept on this device only.",

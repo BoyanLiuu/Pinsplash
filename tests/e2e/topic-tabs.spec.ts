@@ -5,6 +5,7 @@ import { FIRST_PAGE_SIZE } from "@/lib/feed/page-limits";
 import { TOPICS } from "@/lib/feed/topics";
 
 import {
+  appendToEnd,
   feedEnd,
   gotoWall,
   holdFeedResponses,
@@ -27,13 +28,14 @@ import {
  * it.
  *
  * **The plan asked for "a delayed page from the previous tab never appears",
- * and that cannot happen in this fixture.** Measured: the largest topic holds
- * 26 pins against a 40-pin first page, so every topic feed arrives complete in
- * its server-rendered HTML and asks `/api/feed` for nothing at all. There is no
- * second page to delay. Rather than fake one, the test below races a *search*
- * page — which does paginate — against a tab switch, exercising the same
- * generation key by the same mechanism, and `the topic feeds fit in one page`
- * guards the assumption so this comment cannot quietly go stale.
+ * and as of 9 December 2026 it finally can.** It could not before: the largest
+ * topic held 26 pins against a 40-pin first page, so every topic feed arrived
+ * complete in its server-rendered HTML and asked `/api/feed` for nothing. A
+ * guard test pinned that assumption and said in its own comment that failing
+ * was the signal to write the real one — which is what the artwork library did.
+ * Topic membership is derived from each work's own subjects now, so a seascape
+ * is Water *and* Landscapes, and **Landscapes holds 73 of 236 rows**: two pages.
+ * The guard is replaced below by the test it was waiting for.
  *
  * Topic is checked against the fixture by pin id rather than by eye: the tile
  * does not carry its topic in the DOM, and adding an attribute just so a test
@@ -66,45 +68,66 @@ test("every tile under a topic belongs to that topic", async ({ page }) => {
   }
 });
 
-test("Editorial is marked on the home feed, and no topic is", async ({
-  page,
-}) => {
+test("All is marked on the home feed, and no topic is", async ({ page }) => {
   await gotoWall(page, WIDTH, { path: "/" });
   await expect(
     page
       .getByRole("navigation", { name: "Topics" })
-      .getByRole("link", { name: "Editorial", exact: true }),
+      .getByRole("link", { name: "All", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("navigation", { name: "Topics" }).locator("[aria-current]"),
   ).toHaveCount(1);
 });
 
-test("the topic feeds fit in one page, which is why there is no page-2 race", async ({
+test("the largest topic pages, and every tile in it belongs to the topic", async ({
   page,
 }) => {
-  // Not a tautology: it pins the assumption the test above it rests on. If
-  // `FIRST_PAGE_SIZE` ever drops below the largest topic, topic feeds start
-  // paginating, the race becomes reachable, and this fails — which is the
-  // signal to write the test the plan originally asked for.
-  const largest = Math.max(
-    ...TOPICS.map(
-      (topic) =>
-        FIXTURE_PINS.filter((row) => row.tags.includes(topic.slug)).length,
-    ),
-  );
-  expect(largest).toBeLessThanOrEqual(FIRST_PAGE_SIZE);
+  /**
+   * **The test the guard was waiting for.** A topic feed longer than one page
+   * is the arrangement that makes the generation race reachable at all: the
+   * wall asks `/api/feed` for page two, and a response that arrives after the
+   * reader has switched tabs must not land in the new wall.
+   *
+   * It asserts the three things paging can get wrong — a short first page, a
+   * repeated pin, and a tile from another topic — rather than only that more
+   * tiles appeared. A duplicate is the failure a cursor bug produces, and it
+   * looks like success until you count.
+   */
+  const [largest] = TOPICS.map((topic) => ({
+    slug: topic.slug,
+    count: FIXTURE_PINS.filter((row) => row.tags.includes(topic.slug)).length,
+  })).sort((a, b) => b.count - a.count);
 
-  // And the wall says so rather than offering a continuation it cannot fill:
-  // the end row is present without any scrolling.
-  await gotoWall(page, WIDTH, { path: "/topic/night" });
+  // The premise, named: if the largest topic ever shrinks under a page again,
+  // this fails here rather than further down with a confusing message.
+  expect(largest.count).toBeGreaterThan(FIRST_PAGE_SIZE);
+
+  await gotoWall(page, WIDTH, { path: `/topic/${largest.slug}` });
+
+  // A full first page and no end row: there is more to come.
+  await expect(feedEnd(page)).not.toBeAttached();
+
+  // `appendToEnd`, not one `scrollToBottom`: it waits for the wall to actually
+  // grow each round rather than for a fixed delay, which is the difference
+  // between "the feed ended" and "the fetch had not landed yet".
+  const total = await appendToEnd(page);
   await expect(feedEnd(page)).toBeAttached();
+  expect(total).toBe(largest.count);
+
+  const ids = await mountedPinIds(page);
+  expect(new Set(ids).size, "a pin appeared twice").toBe(ids.length);
+  for (const id of ids) {
+    expect(TAGS_BY_ID.get(id), `${id} is not under ${largest.slug}`).toContain(
+      largest.slug,
+    );
+  }
 });
 
 test("a page in flight from the previous tab never lands in the new one", async ({
   page,
 }) => {
-  // The plan's scenario, with **Editorial** as the previous tab — the one tab
+  // The plan's scenario, with **All** as the previous tab — the one tab
   // that paginates, because it is the whole 207-pin library rather than a
   // 26-pin topic. Its page 2 is held open, the reader clicks Night, and only
   // then is it released: held rather than delayed by a fixed time, so the race
@@ -120,40 +143,42 @@ test("a page in flight from the previous tab never lands in the new one", async 
 
   await page
     .getByRole("navigation", { name: "Topics" })
-    .getByRole("link", { name: "Night", exact: true })
+    .getByRole("link", { name: "Religion & myth", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/topic\/night$/);
-  // Scoped: the retained Editorial wall's tiles still match `.masonry-tile`, so
+  await expect(page).toHaveURL(/\/topic\/religion$/);
+  // Scoped: the retained All wall's tiles still match `.masonry-tile`, so
   // an unscoped wait returns at once and the assertions below race the new wall.
   await waitForWall(page);
 
   // Now let the stale page answer. If the wall adopted it — a shared store, a
-  // key that does not include the feed, a merge keyed only by id — Editorial
+  // key that does not include the feed, a merge keyed only by id — All
   // pins from every topic would appear among the night ones.
   held.release();
 
   // Poll rather than assert once: the failure is a late arrival, so the test has
   // to stay interested for a moment after the release.
   await expect
-    .poll(async () => (await pinsNotTagged(page, TAGS_BY_ID, "night")).length)
+    .poll(
+      async () => (await pinsNotTagged(page, TAGS_BY_ID, "religion")).length,
+    )
     .toBe(0);
 });
 
 test("switching tabs starts the new feed at page one", async ({ page }) => {
   // The other way a shared feed shows: the new tab inherits the old one's
   // cursor and opens part-way down a feed the reader has not scrolled.
-  await gotoWall(page, WIDTH, { path: "/topic/forest" });
+  await gotoWall(page, WIDTH, { path: "/topic/landscapes" });
   await scrollToBottom(page);
 
   await page
     .getByRole("navigation", { name: "Topics" })
-    .getByRole("link", { name: "Night", exact: true })
+    .getByRole("link", { name: "Religion & myth", exact: true })
     .click();
   await waitForWall(page);
 
   // **Through `mountedPositions`, which is scoped to the visible wall.** An
   // unscoped `.masonry-tile` first-match could be satisfied by the *retained*
-  // Editorial wall, whose first tile also has `aria-posinset="1"` — a test that
+  // All wall, whose first tile also has `aria-posinset="1"` — a test that
   // passes whatever happens, which is the trap `helpers/wall.ts` documents.
   expect(await mountedPositions(page)).toContain(1);
 });
@@ -161,16 +186,22 @@ test("switching tabs starts the new feed at page one", async ({ page }) => {
 test("the current tab is visible on a phone, without scrolling the page", async ({
   page,
 }) => {
-  // Measured at 390 px: the row holds ten tabs in about 800 px, so arriving at
-  // `/topic/night` left the active tab 347 px off the right edge and
-  // `/topic/people` 417 px, with the row at scroll 0. A reader opening a shared
-  // topic link saw a row starting at "Editorial" with nothing marked — the one
-  // thing the row exists to show was the thing off-screen.
+  // Measured at 390 px: the row holds ten tabs in about 800 px, so arriving at a
+  // tab near its right end left the active one hundreds of pixels off screen
+  // with the row at scroll 0. A reader opening a shared topic link saw a row
+  // starting at "All" with nothing marked — the one thing the row exists to show
+  // was the thing off-screen.
+  //
+  // **The last tab, chosen deliberately.** The rename turned this test's
+  // `/topic/people` into `/topic/portraits`, which is now the *first* tab and on
+  // screen without any scrolling — so the regression stopped being exercised
+  // while the test went on passing. A review caught it.
   //
   // The second assertion is the hazard in the fix: `scrollIntoView` without
   // `block: "nearest"` also scrolls the *document*, which on arrival drops the
   // reader part-way down the wall.
-  await gotoWall(page, 390, { path: "/topic/people", height: 844 });
+  const lastTab = TOPICS[TOPICS.length - 1].slug;
+  await gotoWall(page, 390, { path: `/topic/${lastTab}`, height: 844 });
 
   const visible = await page.evaluate(() => {
     const nav = document.querySelector('nav[aria-label="Topics"]')!;

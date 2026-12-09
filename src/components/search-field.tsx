@@ -22,8 +22,8 @@ import { Input } from "@/components/ui/input";
 export const SEARCH_INPUT_PROPS = {
   type: "search",
   name: "q",
-  "aria-label": "Search photos",
-  placeholder: "Search photos: fog, kyoto, turquoise lake",
+  "aria-label": "Search artworks",
+  placeholder: "Search artworks: woman, impressionism, landscape",
   enterKeyHint: "search",
   autoComplete: "off",
   spellCheck: false,

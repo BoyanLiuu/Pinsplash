@@ -12,6 +12,7 @@ import { SearchIntentProvider } from "@/components/search-intent";
 import { TextPanel } from "@/components/text-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
+import { artworkCount } from "@/lib/format/counts";
 import { describeEmpty } from "@/lib/search/empty-state";
 import {
   NO_FILTERS,
@@ -98,7 +99,7 @@ const SearchResults = async ({
    * The recents moved to the field's own dropdown, where they are offered on
    * every page at the moment of deciding what to type, and what is left here is
    * the results page. So an empty query goes home, which is the page that
-   * answers "show me photographs" best.
+   * answers "show me artworks" best.
    *
    * The redirect is inside this boundary rather than at the top of the page,
    * because reading `searchParams` above it would put the whole prerendered
@@ -123,11 +124,9 @@ const SearchResults = async ({
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="text-2xl font-semibold">{state.q}</h1>
         {/* The count comes from the service, not from `pins.length`, which is
-            one page — "40 photos" for every search with more than forty
+            one page — "40 artworks" for every search with more than forty
             matches, unchanged by M5's page 2. */}
-        <p className="text-sm text-muted-foreground">
-          {total === 1 ? "1 photo" : `${total.toLocaleString("en")} photos`}
-        </p>
+        <p className="text-sm text-muted-foreground">{artworkCount(total)}</p>
       </div>
 
       <div className="py-4">

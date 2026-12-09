@@ -3,7 +3,7 @@ import type { Pin } from "@/lib/feed/pin";
 import { computeFirstPaint } from "@/lib/masonry/first-paint";
 
 /**
- * Related images, through the same Masonry as every other feed (§3, `ux-9`).
+ * Related artworks, through the same Masonry as every other feed (§3, `ux-9`).
  *
  * **This is the proof Masonry lays out any feed**, which is why the plan wanted
  * related images here rather than a row of thumbnails: same component, same four
@@ -29,7 +29,7 @@ export const RelatedWall = ({ pins }: { pins: readonly Pin[] }) => {
 
   return (
     <section className="border-t border-border py-8">
-      <h2 className="mb-4 text-base font-semibold">Related photos</h2>
+      <h2 className="mb-4 text-base font-semibold">Related artworks</h2>
       <Masonry
         pins={pins}
         paint={computeFirstPaint(pins)}
@@ -38,7 +38,7 @@ export const RelatedWall = ({ pins }: { pins: readonly Pin[] }) => {
         // "nobody is watching" rather than inventing an unused one.
         containerRef={null}
         setSize={pins.length}
-        label="Related photographs and artworks"
+        label="Related artworks"
         wall="related"
       />
     </section>

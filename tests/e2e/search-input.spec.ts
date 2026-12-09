@@ -12,14 +12,14 @@ import { gotoWall, holdFeedResponses } from "./helpers/wall";
 
 const WIDTH = 1200;
 const field = (page: import("@playwright/test").Page) =>
-  page.getByRole("searchbox", { name: "Search photos" });
+  page.getByRole("searchbox", { name: "Search artworks" });
 
 test("a filter clicked mid-debounce is not overwritten", async ({ page }) => {
   // **The race the component's props cannot see.** A filter click is a
   // `replace`, so the new state only reaches the field once the server answers.
-  // With the answer slowed to 400 ms: type "forest", click Purple 200 ms later,
+  // With the answer slowed to 400 ms: type "landscapes", click Purple 200 ms later,
   // and the pending debounced navigation used to write the *old* filters back —
-  // final URL `/search?q=forest`, bar showing "Any colour". The click vanished.
+  // final URL `/search?q=landscapes`, bar showing "Any colour". The click vanished.
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
 
   // **Held, not slept.** A fixed 400 ms delay — the first version — is a bet on
@@ -30,7 +30,7 @@ test("a filter clicked mid-debounce is not overwritten", async ({ page }) => {
   const held = await holdFeedResponses(page, () => true, "**/search?**");
 
   await field(page).fill("");
-  await field(page).pressSequentially("forest", { delay: 40 });
+  await field(page).pressSequentially("landscapes", { delay: 40 });
   await expect.poll(() => held.count).toBeGreaterThan(0);
 
   await page.getByRole("link", { name: "Purple", exact: true }).click();
@@ -38,7 +38,7 @@ test("a filter clicked mid-debounce is not overwritten", async ({ page }) => {
 
   // Both survive: the colour the reader chose and the word they typed.
   await expect(page).toHaveURL(/color=purple/);
-  await expect(page).toHaveURL(/q=forest/);
+  await expect(page).toHaveURL(/q=landscapes/);
 });
 
 test("the field follows the URL when it does not have focus", async ({
@@ -50,9 +50,9 @@ test("the field follows the URL when it does not have focus", async ({
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
   await expect(field(page)).toHaveValue("sea");
 
-  await field(page).fill("forest");
+  await field(page).fill("landscapes");
   await field(page).press("Enter");
-  await expect(page).toHaveURL(/q=forest/);
+  await expect(page).toHaveURL(/q=landscapes/);
 
   await page.goBack();
   await expect(field(page)).toHaveValue("sea");

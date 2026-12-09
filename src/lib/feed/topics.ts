@@ -1,6 +1,5 @@
 /**
- * The nine topics, from the prototype's feed tabs (`TOPICS` in
- * `impeccable/index.html`), plus the search keywords each source is queried with.
+ * The nine topics the feed tabs offer.
  *
  * **A topic is a tag, as of 8 December 2026.** It used to be its own column with
  * exactly one value per image; now a topic slug is simply a tag that happens to
@@ -13,50 +12,75 @@
  * (`search-suggest.tsx`), because they are the only tags the library has.
  *
  * **A slug and a label, and nothing about where the images came from.** Each
- * topic used to carry its two ingest search terms, which only
- * `scripts/build-fixtures.mts` ever read — and once the field's dropdown
- * started listing topics, those strings were in the client bundle of every page
- * in the app. They live with the script that uses them now
- * (`TOPIC_QUERIES` there), keyed by slug so a tenth topic is a type error in the
- * ingest rather than a topic it silently never fetches.
+ * topic used to carry its ingest search terms, which only the ingest script ever
+ * read — and once the field's dropdown started listing topics, those strings were
+ * in the client bundle of every page in the app. They live with the script that
+ * uses them now (`TOPIC_SUBJECTS` there), keyed by slug so a tenth topic is a
+ * type error in the ingest rather than a topic it silently never fetches.
+ *
+ * **These nine replaced the stock-photo nine on 9 December 2026**, when the
+ * library became museum artwork alone (Boyan). The old set — Fog & forest,
+ * Coast & water, Mountains, Cities, Interiors, Still life, Animals, Night,
+ * People — was built for photographs of weather and places, and most of it has
+ * no counterpart in a collection of paintings, prints and objects.
+ *
+ * **Chosen on measured counts, not taste.** Each candidate was counted against
+ * the museum's own subject vocabulary, filtered to works that are public domain
+ * *and* have an image — the only ones we may show. Of the nine originally
+ * proposed, eight held up and **Still life failed with 63 works**, which is a
+ * tab that could never be scrolled; it was dropped. Two the data proposed
+ * instead are among the largest coherent subjects in the collection:
+ * Religion & myth (1,411) and Vessels & objects (1,935).
+ *
+ * The counts, measured 9 December 2026: Figures 2,656 · Portraits 2,162 ·
+ * Vessels & objects 1,935 · Religion & myth 1,411 · Landscapes 1,206 ·
+ * Animals 887 · Flowers 738 · Interiors 508 · Cities 457 · Water 345.
+ * **Figures was dropped despite being the largest** — a portrait is a figure, so
+ * it and Portraits returned near-identical walls, and two tabs that answer the
+ * same question are worse than one.
+ *
+ * One axis on purpose: every tab asks "what is in the picture". Movement
+ * (Impressionism, Ukiyo-e), medium (painting, print) and material are tags
+ * instead — searchable, and better as chips than as tabs, because a single work
+ * is usually all three at once.
  */
 
 export const TOPICS = [
   {
-    slug: "forest",
-    label: "Fog & forest",
+    slug: "portraits",
+    label: "Portraits",
   },
   {
-    slug: "coast",
-    label: "Coast & water",
-  },
-  {
-    slug: "mountains",
-    label: "Mountains",
-  },
-  {
-    slug: "cities",
-    label: "Cities",
-  },
-  {
-    slug: "interiors",
-    label: "Interiors",
-  },
-  {
-    slug: "still",
-    label: "Still life",
+    slug: "landscapes",
+    label: "Landscapes",
   },
   {
     slug: "animals",
     label: "Animals",
   },
   {
-    slug: "night",
-    label: "Night",
+    slug: "flowers",
+    label: "Flowers",
   },
   {
-    slug: "people",
-    label: "People",
+    slug: "interiors",
+    label: "Interiors",
+  },
+  {
+    slug: "cities",
+    label: "Cities",
+  },
+  {
+    slug: "water",
+    label: "Water",
+  },
+  {
+    slug: "religion",
+    label: "Religion & myth",
+  },
+  {
+    slug: "vessels",
+    label: "Vessels & objects",
   },
 ] as const;
 

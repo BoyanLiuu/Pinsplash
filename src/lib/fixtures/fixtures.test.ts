@@ -31,20 +31,48 @@ describe("every fixture row", () => {
     }
   });
 
-  it("carries at least one topic slug as a tag, and one colour bucket", () => {
-    // **"At least one", not "exactly one"** (8 December 2026): a topic is a tag
-    // now, so a row may honestly carry two — what must hold is that every row
-    // is reachable from some tab, which is what a slug among its tags means.
+  it("carries at least one tag and a real colour bucket", () => {
+    // Every row is tagged and classified. The bucket matters most: it is what
+    // the search filter's swatches match on, and an invalid one is a row no
+    // swatch can ever return.
     for (const row of FIXTURE_PINS) {
-      expect(
-        row.tags.some((tag) => isTopic(tag)),
-        `${row.id} tags=${row.tags.join(",")}`,
-      ).toBe(true);
+      expect(row.tags.length, `${row.id} has no tags`).toBeGreaterThan(0);
       expect(
         isColorBucket(row.colorBucket),
         `${row.id} bucket=${row.colorBucket}`,
       ).toBe(true);
     }
+  });
+
+  it("puts nearly every row in a topic, and the exceptions are the shapes", () => {
+    /**
+     * **"Nearly every", and that is a change of fact rather than a weakened
+     * test** (9 December 2026). It asserted that *every* row carried a topic
+     * slug, which held while the fixture builder stamped its search's topic onto
+     * whatever it found. The artwork ingest derives membership from the work's
+     * own subjects instead — so a 1:12 Chinese handscroll fetched to exercise
+     * the layout clamp carries `chinese (culture or style)` and no topic, which
+     * is honest: it belongs in All and under no tab, and filing it under
+     * Landscapes to satisfy a test would put a work in a tab it is not.
+     *
+     * The property still worth holding is that this is the exception. The
+     * deliberate extras are three extreme shapes and up to eight colour top-ups,
+     * so a tenth untagged row means the derivation has broken rather than that
+     * one more scroll was added.
+     */
+    const untagged = FIXTURE_PINS.filter(
+      (row) => !row.tags.some((tag) => isTopic(tag)),
+    );
+
+    // A share rather than a count, with room to move: measured at 8 of 233
+    // (3.4%), and a count of 11 was both exactly the number of the day and
+    // disagreed with the prose above it, which a review pointed out. One in ten
+    // is the point at which the derivation, rather than the collection, is the
+    // likely explanation.
+    expect(
+      untagged.length / FIXTURE_PINS.length,
+      `untagged: ${untagged.map((r) => r.id).join(", ")}`,
+    ).toBeLessThan(0.1);
   });
 
   it("carries exactly one source's identifier, never both and never neither", () => {
@@ -111,11 +139,17 @@ describe("every fixture row", () => {
 });
 
 describe("the fixture as a whole", () => {
-  it("holds roughly 200 pins from both sources", () => {
+  it("holds roughly 200 artworks, and nothing from anywhere else", () => {
+    /**
+     * **One source, as of 9 December 2026.** This asked for at least 100 rows
+     * that were *not* artworks, because the library was 1,850 Unsplash photos to
+     * 150 artworks. The pivot to museum-only inverts it: every row is public
+     * domain, which is what lets M12 re-host all of them rather than the 7% an
+     * Unsplash-heavy library allowed.
+     */
     expect(FIXTURE_PINS.length).toBeGreaterThanOrEqual(150);
-    const artworks = FIXTURE_PINS.filter((row) => row.source === "aic");
-    expect(artworks.length).toBeGreaterThanOrEqual(30);
-    expect(FIXTURE_PINS.length - artworks.length).toBeGreaterThanOrEqual(100);
+    const sources = new Set(FIXTURE_PINS.map((row) => row.source));
+    expect([...sources]).toEqual(["aic"]);
   });
 
   it("covers all nine topics", () => {

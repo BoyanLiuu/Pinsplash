@@ -5,7 +5,7 @@ import { TOPICS } from "@/lib/feed/topics";
 import type { Topic } from "@/lib/feed/topics";
 
 /**
- * Editorial plus the nine topics, as links (`impeccable/index.html`, `.topics`).
+ * All plus the nine topics, as links (`impeccable/index.html`, `.topics`).
  *
  * **Links, not tabs.** The ARIA tab pattern would be wrong here: a tab panel's
  * content is in the same document, and these are ten separate cached pages. The
@@ -23,7 +23,7 @@ import type { Topic } from "@/lib/feed/topics";
  * track of which is which.
  */
 
-/** `null` is Editorial — the home feed, which is not one of the nine topics. */
+/** `null` is All — the home feed, which is not one of the nine topics. */
 export const TopicTabs = ({ current }: { current: Topic | null }) => (
   <nav
     aria-label="Topics"
@@ -34,7 +34,7 @@ export const TopicTabs = ({ current }: { current: Topic | null }) => (
     // view.
     className="-mx-[var(--pad)] mb-3.5 flex [scrollbar-width:none] gap-0.5 overflow-x-auto border-b border-border px-[var(--pad)] [&::-webkit-scrollbar]:hidden"
   >
-    <TopicTab href="/" label="Editorial" current={current === null} />
+    <TopicTab href="/" label="All" current={current === null} />
     {TOPICS.map((topic) => (
       <TopicTab
         key={topic.slug}
@@ -52,7 +52,7 @@ export const TopicTabs = ({ current }: { current: Topic | null }) => (
  * The 2px underline is a pseudo-element pinned to the row's own border, so the
  * active tab sits *on* the line rather than above it — inset by the item's
  * padding, matching the prototype. `first:ps-0` and the matching inset keep
- * Editorial flush with the page's left edge.
+ * the All tab flush with the page's left edge.
  */
 const TAB_CLASS =
   "relative flex-none px-3 pt-3 pb-3.5 text-[13.5px] font-medium whitespace-nowrap text-muted-foreground first:ps-0 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-3 aria-[current=page]:after:-bottom-px aria-[current=page]:after:h-0.5 aria-[current=page]:after:bg-primary aria-[current=page]:first:after:left-0";

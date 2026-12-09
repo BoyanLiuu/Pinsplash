@@ -7,7 +7,7 @@ import { FIRST_PAGE_SIZE } from "@/lib/feed/schema";
 import { getFeedPage } from "@/lib/server/feed-service";
 
 /**
- * The home feed — the Editorial feed, in its one fixed order.
+ * The home feed — All, in its one fixed order.
  *
  * The first page is read on the server through the service, not fetched from
  * `/api/feed`: the route exists for pages 2 and on (M5), and fetching page one
@@ -38,18 +38,14 @@ export default async function HomePage() {
 
   return (
     <AppShell current="/">
-      {/* Editorial is the current tab here, which is what `null` means — the
+      {/* All is the current tab here, which is what `null` means — the
           home feed is not one of the nine topics. */}
       <TopicTabs current={null} />
       <h1 className="sr-only">Pinsplash</h1>
       {/* The page and its cursor are handed down, not re-fetched: the HTML
           already holds 40 pins and their four layouts, and the store continues
           from this cursor at page 2 (`infinite-scroll.spec.ts`). */}
-      <FeedWall
-        query={query}
-        firstPage={firstPage}
-        label="Photographs and artworks"
-      />
+      <FeedWall query={query} firstPage={firstPage} label="Artworks" />
     </AppShell>
   );
 }

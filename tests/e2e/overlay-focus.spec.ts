@@ -155,12 +155,12 @@ test("a second Escape does not go back twice", async ({ page }) => {
   // home page here cost 191 ms and started 40 third-party image requests that
   // the next navigation throws away. The not-found page is a cheap entry.
   await page.goto("/photo/unsplash%3Anope");
-  await gotoWall(page, WIDTH, { path: "/topic/night" });
+  await gotoWall(page, WIDTH, { path: "/topic/religion" });
 
   await openOverlay(page);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
   // One step back: the topic feed it was opened from, not whatever preceded it.
-  await expect(page).toHaveURL(/\/topic\/night$/);
+  await expect(page).toHaveURL(/\/topic\/religion$/);
 });

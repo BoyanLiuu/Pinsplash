@@ -45,7 +45,7 @@ for (const { width, height, rail } of WIDTHS) {
     // header on every page and at every width.
     await expect(nav.getByRole("link", { name: "Search" })).toHaveCount(0);
     await expect(
-      page.getByRole("searchbox", { name: "Search photos" }),
+      page.getByRole("searchbox", { name: "Search artworks" }),
     ).toBeVisible();
 
     // The rail is the vertical nav; below 640 px it is replaced by the bottom
@@ -117,9 +117,9 @@ test("a submitted search names the query it answered", async ({ page }) => {
   // away. The page answered, so it has to say what it answered.
   await page.goto("/");
   await page
-    .getByRole("searchbox", { name: "Search photos" })
+    .getByRole("searchbox", { name: "Search artworks" })
     .fill("turquoise lake");
-  await page.getByRole("searchbox", { name: "Search photos" }).press("Enter");
+  await page.getByRole("searchbox", { name: "Search artworks" }).press("Enter");
 
   await expect(page).toHaveURL(/\/search\?q=turquoise\+lake/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -131,12 +131,14 @@ test("a search that matches shows the matches, not an empty state", async ({
   page,
 }) => {
   // What this catches: a search page that renders fixed copy instead of asking
-  // the service. It said "No photos match" for every query, including the ones
+  // the service. It said "No artworks match" for every query, including the ones
   // `/api/feed?kind=search` answers with ten pins — and the test above passed
   // the whole time, because the heading was right.
-  await page.goto("/search?q=forest");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("forest");
-  await expect(page.getByText(/No photos match/)).toBeHidden();
+  await page.goto("/search?q=landscapes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "landscapes",
+  );
+  await expect(page.getByText(/No artworks match/)).toBeHidden();
 
   const tiles = page.locator(".masonry-tile");
   await expect(tiles.first()).toBeVisible();
@@ -148,7 +150,7 @@ test("a search that matches shows the matches, not an empty state", async ({
 
 test("a search that matches nothing says so", async ({ page }) => {
   await page.goto("/search?q=zzzzznothingmatchesthis");
-  await expect(page.getByText(/No photos match/)).toBeVisible();
+  await expect(page.getByText(/No artworks match/)).toBeVisible();
   await expect(page.locator(".masonry-tile")).toHaveCount(0);
 });
 

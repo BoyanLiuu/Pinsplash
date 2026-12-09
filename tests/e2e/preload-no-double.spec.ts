@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { EAGER_TILES } from "@/lib/images/preload";
-import { AIC_ORIGIN, UNSPLASH_ORIGIN } from "@/lib/images/resolve-images";
+import { AIC_ORIGIN } from "@/lib/images/resolve-images";
 
 import { gotoWall } from "./helpers/wall";
 
@@ -73,7 +73,7 @@ test("every preload matches the img it is for, attribute for attribute", async (
   expect(preloads).toEqual(images.slice(0, EAGER_TILES));
 });
 
-test("warms both image origins from the head, before any img", async ({
+test("warms the image origin from the head, before any img", async ({
   request,
   baseURL,
 }) => {
@@ -84,9 +84,15 @@ test("warms both image origins from the head, before any img", async ({
   // worth holding is that **every origin the first screen needs is preloaded**,
   // and that all of it happens before the body's first `<img>`.
   //
-  // What this catches: a first page whose ten tiles come from one source only,
-  // which would leave the other origin to pay for DNS and TLS when its first
-  // tile is parsed — the case where a preconnect would earn its place back.
+  // What this catches: a first screen that preloads nothing, leaving the image
+  // origin to pay for DNS and TLS when the body's first tile is parsed.
+  //
+  // **One origin, as of 9 December 2026.** This asserted two, because the
+  // library was Unsplash photographs plus artworks and a first page drawn from
+  // one source would have left the other cold. Museum-only makes that
+  // impossible, and the remaining property — every origin the first screen
+  // needs is preloaded, before any `<img>` — is the one that was always worth
+  // holding.
   const html = await (await request.get(baseURL!)).text();
 
   const origins = new Set(
@@ -94,7 +100,7 @@ test("warms both image origins from the head, before any img", async ({
       ([, origin]) => origin,
     ),
   );
-  expect(origins).toEqual(new Set([UNSPLASH_ORIGIN, AIC_ORIGIN]));
+  expect(origins).toEqual(new Set([AIC_ORIGIN]));
 
   const firstPreload = html.indexOf('as="image"');
   expect(firstPreload).toBeGreaterThan(-1);

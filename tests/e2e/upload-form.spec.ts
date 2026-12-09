@@ -118,5 +118,5 @@ test("choosing another image goes back to the picker", async ({ page }) => {
   await page.getByRole("button", { name: "Choose another" }).click();
 
   await expect(page.getByLabel("Alt text")).toHaveCount(0);
-  await expect(page.getByText("Choose an image")).toBeVisible();
+  await expect(page.getByText("Choose an artwork")).toBeVisible();
 });

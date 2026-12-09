@@ -468,8 +468,8 @@ export const isMounted = async (page: Page, position: number) =>
  * passes: "at or under the budget", "the list is sorted", "the pinned tile is
  * still mounted" are all trivially true of a window that has not moved.
  *
- * The signal is **the mounted set changing at all**, which took three attempts
- * to get right:
+ * The signal is **the mounted set settling**, which took four attempts to get
+ * right. The first three looked for a *change*:
  *
  * - "the first mounted position has left" fails for a small scroll, because
  *   overscan keeps it mounted — and it is *defeated by the thing under test* in
@@ -484,7 +484,6 @@ export const isMounted = async (page: Page, position: number) =>
  */
 export const scrollToFraction = async (page: Page, fraction: number) => {
   const windowSignature = async () => (await mountedPositions(page)).join(",");
-  const before = await windowSignature();
 
   const height = await wallHeight(page);
   const moved = await page.evaluate((y) => {
@@ -498,15 +497,47 @@ export const scrollToFraction = async (page: Page, fraction: number) => {
   }, height * fraction);
   if (!moved) return;
 
-  // A boolean predicate rather than `.not.toBe(before)`: the negated form with
-  // `expect.poll` did not behave as expected here — it timed out against a
-  // window that had provably moved (207 → 40, logged directly) — so the
-  // comparison is done inside the polled function where its semantics are
-  // unambiguous.
+  /**
+   * **Settled, not changed** — and the fourth attempt is the one that holds.
+   *
+   * Requiring the set to *change* was right while tiles were photographs: a
+   * 1/20 step moved the page further than the overscan, so the window always
+   * moved. The artwork library broke that assumption rather than the code —
+   * paintings are taller, so at 1440 px a 643 px step can land entirely inside
+   * the overscan and the window is legitimately identical. Measured: at 1/20 the
+   * first mounted id was unchanged while the mounted count went 28 → 40, which
+   * is virtualisation working, and the old wait failed it.
+   *
+   * So the wait is for the window to *stop moving*: two identical samples in a
+   * row after a scroll that really moved the page. That still rules out the
+   * failure this existed to prevent — sampling a window that has not been
+   * recomputed yet, which passes a budget assertion for free — because an
+   * un-recomputed window is still settling and the first sample differs from
+   * the second.
+   */
+  // **A frame first, then stability** — and both halves are load-bearing.
+  // Waiting only for stability can return before the virtualiser has run at
+  // all: two samples of the *old* window match, and the caller then measures a
+  // window that does not belong to this scroll position. That is the trap the
+  // "changed" version avoided by construction, and the one `focus-kept` caught
+  // within minutes of this helper being rewritten. The virtualiser recomputes on
+  // a frame, so giving it two guarantees it has had the chance.
+  await settle(page);
+
+  let previous = await windowSignature();
   await expect
-    .poll(async () => (await windowSignature()) !== before, {
-      message: "the window never changed after a scroll that moved the page",
-    })
+    .poll(
+      async () => {
+        const current = await windowSignature();
+        const stable = current === previous && current !== "";
+        previous = current;
+        return stable;
+      },
+      {
+        intervals: [100, 100, 150, 200, 300, 500],
+        message: "the window never settled after a scroll that moved the page",
+      },
+    )
     .toBe(true);
 };
 

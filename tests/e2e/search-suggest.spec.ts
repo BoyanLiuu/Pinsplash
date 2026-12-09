@@ -21,7 +21,7 @@ import { gotoWall, waitForWall } from "./helpers/wall";
 const WIDTH = 1200;
 
 const field = (page: import("@playwright/test").Page) =>
-  page.getByRole("searchbox", { name: "Search photos" });
+  page.getByRole("searchbox", { name: "Search artworks" });
 
 const panel = (page: import("@playwright/test").Page) =>
   page.getByRole("group", { name: "Suggestions" });
@@ -36,14 +36,14 @@ test("the field offers tags on focus, and a tag opens its feed", async ({
   await expect(panel(page)).toBeVisible();
 
   // The label, not the slug: these chips go through `TOPICS`, and a reader
-  // reading "forest" where the tab bar says "Fog & forest" would be two names
+  // reading "landscapes" where the tab bar says "Landscapes" would be two names
   // for one thing. It also pins the CSS — `.tag-chip` used to `capitalize`,
   // which rendered this label as "Fog & Forest".
-  const tag = panel(page).getByRole("link", { name: "Fog & forest" });
+  const tag = panel(page).getByRole("link", { name: "Landscapes" });
   await expect(tag).toBeVisible();
   await tag.click();
 
-  await expect(page).toHaveURL(/\/topic\/forest$/);
+  await expect(page).toHaveURL(/\/topic\/landscapes$/);
   await waitForWall(page);
   // Shut on the way out. The panel is in the shell, which survives a client
   // navigation — so without closing it, it hangs open over the feed it just
@@ -176,6 +176,6 @@ test("clearing the query on the results page stays there, with the cursor", asyn
 
   // And typing again refines live, which is the behaviour the early return must
   // not have broken.
-  await box.pressSequentially("forest");
-  await expect(page).toHaveURL(/q=forest/);
+  await box.pressSequentially("landscapes");
+  await expect(page).toHaveURL(/q=landscapes/);
 });

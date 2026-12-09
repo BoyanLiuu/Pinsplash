@@ -75,15 +75,15 @@ test("submitting a search does push, so Back returns to it", async ({
   page,
 }) => {
   // The other half of the rule. If everything replaced, a reader who searches
-  // "sea", then "forest", could never get back to "sea" — and the two cases are
+  // "sea", then "landscapes", could never get back to "sea" — and the two cases are
   // one line apart in the same component, so the pair has to be tested
   // together or the fix for one becomes the bug in the other.
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
 
-  const field = page.getByRole("searchbox", { name: "Search photos" });
-  await field.fill("forest");
+  const field = page.getByRole("searchbox", { name: "Search artworks" });
+  await field.fill("landscapes");
   await field.press("Enter");
-  await expect(page).toHaveURL(/q=forest/);
+  await expect(page).toHaveURL(/q=landscapes/);
 
   await page.goBack();
   await expect(page).toHaveURL(/q=sea/);

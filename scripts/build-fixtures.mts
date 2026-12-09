@@ -1,40 +1,33 @@
 /**
- * Regenerates `src/lib/fixtures/pins.ts` from the two public APIs.
+ * Regenerates `src/lib/fixtures/pins.ts` from the Art Institute of Chicago's
+ * public API.
  *
  * The fixture it writes is a committed, read-only module — that is the artefact,
- * and this script only records where it came from. Phase 1 builds every screen
- * against it with no database, no object storage and no API calls on the read
- * path (ARCHITECTURE Appendix C). M10 replaces the fixture with Postgres behind
- * the same service signatures.
+ * and this script is how it was made. Phase 1's whole library is that file: every
+ * screen from M2 to M8 is built against it with no database, and the e2e suite
+ * runs without one.
  *
- *   pnpm fixtures:build
+ * **Museum only, as of 9 December 2026** (Boyan: *"we just need to use art work
+ * data"*). Unsplash is gone, and with it its API key, its guidelines, and the
+ * download endpoint its terms required us to ping. What is left is public
+ * domain, which is what lets M12 re-host every image in our own CDN rather than
+ * the 7% an Unsplash-heavy library allowed.
  *
- * **It needs the network and it rewrites the fixture.** Re-running it picks up
- * whatever the two sources return today, so every screenshot and every exact-
- * placement test moves. Run it when the fixture is genuinely wrong, not as part
- * of a build.
+ * **Metadata only.** No image file is downloaded here; tiles load from the
+ * museum's IIIF server until M12 publishes variants to R2.
  *
- * Metadata only. No image file is ever downloaded, and nothing is re-hosted:
- * every Unsplash row carries a hotlink base on `images.unsplash.com` and the
- * photographer's profile and photo links with the UTM parameters their
- * guidelines ask for.
+ * **Topic membership is a fact about the work, not about the pass that found
+ * it.** Each topic is queried by the museum's own subject vocabulary — a bool
+ * filter on `subject_titles`, not a free-text search — so a row tagged
+ * `landscapes` genuinely carries that subject. `topicsFor` then re-derives
+ * *every* matching slug from the work's own subjects, which is how a seascape
+ * found under Landscapes also lands under Water without being searched for
+ * twice.
  *
- * **Where the Unsplash metadata comes from, and what is wrong with that.** This
- * script reads `unsplash.com/napi/search/photos`, the endpoint their own website
- * uses. It is undocumented, it takes no `Client-ID`, and it is not the API their
- * guidelines are written about — so "built within the API guidelines" is a claim
- * this script cannot make. It is here because a fixture needs ~170 real rows
- * before any screen exists, and registering an application is a step the project
- * had not taken yet.
- *
- * It also costs something measurable. `/napi/` returns a **quantized** dominant
- * colour: 92 distinct values across 209 rows, `#262626` alone on 40 of them.
- * That is what made `colorBucketFor`'s test ordering matter so much, and it is
- * the reason the colour filter's distribution is lumpier than it should be.
- *
- * **M10's ingest must use `api.unsplash.com` with a registered `Client-ID`**,
- * which is also where the per-photo download tracking their guidelines require
- * belongs. This file is a fixture generator, not that ingest.
+ * **Throttling.** The museum's docs ask for about one request a second and a
+ * `AIC-User-Agent` header identifying the client. Both are honoured, and a 429
+ * or 5xx backs off and retries rather than failing the run — the whole fixture
+ * is ~30 requests, so politeness costs nothing.
  */
 import { writeFile } from "node:fs/promises";
 
@@ -46,150 +39,108 @@ import { TOPICS } from "../src/lib/feed/topics.ts";
 import type { Topic } from "../src/lib/feed/topics.ts";
 import { COLOR_BUCKET_IDS, colorBucketFor } from "../src/lib/search/colors.ts";
 import type { ColorBucket } from "../src/lib/search/colors.ts";
+import { MAX_TAGS, normaliseTags } from "../src/lib/uploads/tags.ts";
 
 const OUT = new URL("../src/lib/fixtures/pins.ts", import.meta.url);
 
-/** Roughly 200 pins, about 40 of them artworks (Appendix C rule 1). */
-const UNSPLASH_PER_TOPIC = 18;
-const ARTWORKS_PER_TOPIC = 4;
+/**
+ * About 225 rows, 25 per topic.
+ *
+ * **This is the fixture, not the library.** The database seed is 300 per topic
+ * (Boyan, 9 December 2026); that runs at M10 straight into Postgres. A
+ * 2,700-row TypeScript module would be megabytes in the repo and in every test
+ * run, for no coverage a 225-row one does not already give: what phase 1's specs
+ * need is every shape, every colour bucket and every topic populated enough to
+ * page.
+ */
+const ARTWORKS_PER_TOPIC = 25;
 
-/** Both sources ask for restraint; the museum's docs say one request a second. */
+/** The museum's docs ask for roughly one request a second. */
 const REQUEST_INTERVAL_MS = 1100;
+
+/** Identifies this client, as their documentation asks. */
+const USER_AGENT = "pinsplash fixture builder (github.com/BoyanLiuu/Pinsplash)";
+
+const AIC_SEARCH = "https://api.artic.edu/api/v1/artworks/search";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let lastRequestAt = 0;
-const fetchJson = async (url: string): Promise<unknown> => {
+
+/**
+ * One request, spaced and retried.
+ *
+ * **Retries on 429 and 5xx, never on a 4xx that is our fault.** A rate limit or
+ * a bad gateway is the server asking us to wait; a 400 is a query we wrote
+ * wrongly, and retrying it only asks again more slowly. The backoff doubles so a
+ * genuinely throttled run slows down instead of hammering through.
+ */
+const fetchJson = async (
+  url: string,
+  init?: RequestInit,
+  attempt = 1,
+): Promise<unknown> => {
   const wait = lastRequestAt + REQUEST_INTERVAL_MS - Date.now();
   if (wait > 0) await sleep(wait);
   lastRequestAt = Date.now();
 
   const response = await fetch(url, {
-    headers: { Accept: "application/json" },
+    ...init,
+    headers: {
+      Accept: "application/json",
+      "AIC-User-Agent": USER_AGENT,
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
   });
-  if (!response.ok) {
-    throw new Error(`${response.status} ${response.statusText} for ${url}`);
+
+  if (response.ok) return response.json();
+
+  const retryable = response.status === 429 || response.status >= 500;
+  if (retryable && attempt <= 4) {
+    const backoff = REQUEST_INTERVAL_MS * 2 ** attempt;
+    process.stdout.write(
+      `  ${response.status} from the museum; waiting ${backoff}ms (attempt ${attempt})\n`,
+    );
+    await sleep(backoff);
+    return fetchJson(url, init, attempt + 1);
   }
-  return response.json();
+
+  throw new Error(`${response.status} ${response.statusText} for ${url}`);
 };
 
 /**
- * One list of items from a source, parsed element by element.
+ * One list of items from the API, parsed element by element.
  *
- * The envelope is parsed strictly — if a source stops returning a `results` or
- * `data` array at all, this script should fail loudly rather than quietly write
- * an empty fixture. Individual items are parsed leniently: a public API returns
- * the odd record with a field missing, and one of those should cost that record,
- * not the whole run. Either way nothing is cast: a cast here would assert a
- * shape nothing checked, and the shape of a third-party response is exactly what
- * this script cannot assume (`AGENTS.md`).
+ * The envelope is parsed strictly — if the API stops returning `data`, the run
+ * fails loudly — while a single item that does not fit is skipped with a note.
+ * One unusable record out of a hundred is normal; a changed envelope is not.
  */
-// The trailing comma on `<T,>` is required in a `.mts` file: `<T>` there reads
-// as the start of JSX, which TypeScript reserves even in a module that has none.
 const parseItems = <T,>(
   items: readonly unknown[],
   schema: z.ZodType<T>,
   label: string,
 ): T[] => {
-  const kept: T[] = [];
-  let rejected = 0;
+  const parsed: T[] = [];
+  let skipped = 0;
   for (const item of items) {
-    const parsed = schema.safeParse(item);
-    if (parsed.success) kept.push(parsed.data);
-    else rejected++;
+    const result = schema.safeParse(item);
+    if (result.success) parsed.push(result.data);
+    else skipped++;
   }
-  if (rejected > 0) {
-    process.stdout.write(`  ${label}: skipped ${rejected} unparseable\n`);
+  if (skipped > 0) {
+    process.stdout.write(`  ${label}: skipped ${skipped} unparseable\n`);
   }
-  return kept;
+  return parsed;
 };
 
-// --- Unsplash ---------------------------------------------------------------
+// --- the museum -------------------------------------------------------------
 
-const unsplashPhotoSchema = z.object({
-  id: z.string().min(1),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
-  color: z.string().nullish(),
-  alt_description: z.string().nullish(),
-  description: z.string().nullish(),
-  urls: z.object({ raw: z.string().url() }),
-  links: z.object({ html: z.string().url() }),
-  user: z.object({ name: z.string().min(1), username: z.string().min(1) }),
-});
-
-const unsplashSearchSchema = z.object({ results: z.array(z.unknown()) });
-
-type UnsplashPhoto = z.infer<typeof unsplashPhotoSchema>;
-
-/**
- * Unsplash caps a page at 30 results and roughly half of them are unusable here
- * — Unsplash+ photos on `plus.unsplash.com`, and the occasional one with no
- * dominant colour or no description at all. So pages are read until there are
- * enough, rather than one page being assumed to be enough.
- */
-const unsplashPhotos = async (
-  query: string,
-  pages: number,
-): Promise<UnsplashPhoto[]> => {
-  const results: UnsplashPhoto[] = [];
-  for (let page = 1; page <= pages; page++) {
-    const url = new URL("https://unsplash.com/napi/search/photos");
-    url.searchParams.set("query", query);
-    url.searchParams.set("per_page", "30");
-    url.searchParams.set("page", String(page));
-    const body = unsplashSearchSchema.parse(await fetchJson(url.toString()));
-    if (body.results.length === 0) break;
-    results.push(
-      ...parseItems(body.results, unsplashPhotoSchema, `unsplash "${query}"`),
-    );
-  }
-  return results;
-};
-
-const unsplashRow = (photo: UnsplashPhoto, topic: Topic): PhotoRow | null => {
-  // Hotlinking is only allowed from `images.unsplash.com`, and `plus.unsplash.com`
-  // is the paid Unsplash+ library, which this project has no licence for. A photo
-  // served from anywhere else is skipped rather than rewritten.
-  const base = new URL(photo.urls.raw);
-  if (base.hostname !== "images.unsplash.com") return null;
-  if (!photo.color) return null;
-  if (!photo.width || !photo.height) return null;
-
-  const altText = photo.alt_description?.trim() || null;
-  const title = photo.description?.trim() || null;
-  if (!altText && !title) return null;
-
-  return {
-    id: `unsplash:${photo.id}`,
-    source: "unsplash",
-    width: photo.width,
-    height: photo.height,
-    dominantColor: photo.color.toLowerCase(),
-    altText,
-    title,
-    creatorName: photo.user.name,
-    // The UTM parameters Unsplash's API guidelines require on every credit link.
-    creatorUrl: `https://unsplash.com/@${photo.user.username}?utm_source=pinsplash&utm_medium=referral`,
-    sourceUrl: `${photo.links.html}?utm_source=pinsplash&utm_medium=referral`,
-    // No query string: `resolve-images.ts` adds `w`, `auto`, `fit` and `q` itself,
-    // and a base that already carried them would end up with two of each.
-    unsplashBaseUrl: `${base.origin}${base.pathname}`,
-    aicImageId: null,
-    cdnKey: null,
-    orientation: orientationFor(photo.width, photo.height),
-    colorBucket: colorBucketFor(photo.color),
-    tags: [topic],
-    feedRank: 0,
-  };
-};
-
-// --- Art Institute of Chicago ----------------------------------------------
-
-const aicArtworkSchema = z.object({
+const artworkSchema = z.object({
   id: z.number().int().positive(),
   title: z.string().nullish(),
   artist_title: z.string().nullish(),
+  artist_id: z.number().int().positive().nullish(),
   image_id: z.string().nullish(),
   is_public_domain: z.boolean(),
   thumbnail: z
@@ -197,31 +148,193 @@ const aicArtworkSchema = z.object({
       width: z.number().int().positive().nullish(),
       height: z.number().int().positive().nullish(),
       alt_text: z.string().nullish(),
+      lqip: z.string().nullish(),
     })
     .nullish(),
-  color: z.object({ h: z.number(), s: z.number(), l: z.number() }).nullish(),
+  color: z
+    .object({
+      h: z.number(),
+      s: z.number(),
+      l: z.number(),
+      // What share of the image that colour actually covers. Load-bearing — see
+      // `dominantColourOf`.
+      percentage: z.number().nullish(),
+    })
+    .nullish(),
+  subject_titles: z.array(z.string()).nullish(),
+  style_titles: z.array(z.string()).nullish(),
+  classification_titles: z.array(z.string()).nullish(),
 });
 
-const aicSearchSchema = z.object({ data: z.array(z.unknown()) });
+const searchEnvelopeSchema = z.object({ data: z.array(z.unknown()) });
 
-type AicArtwork = z.infer<typeof aicArtworkSchema>;
+type Artwork = z.infer<typeof artworkSchema>;
 
-const AIC_FIELDS =
-  "id,title,artist_title,image_id,thumbnail,color,is_public_domain";
+const FIELDS = [
+  "id",
+  "title",
+  "artist_title",
+  "artist_id",
+  "image_id",
+  "is_public_domain",
+  "thumbnail",
+  "color",
+  "subject_titles",
+  "style_titles",
+  "classification_titles",
+];
 
-const aicArtworks = async (
+/**
+ * The works that carry one of a topic's subject terms.
+ *
+ * **A bool filter, not a free-text `q`.** Measured 9 December 2026: `q=landscape`
+ * with the public-domain filter reports the *filter's* total — 62,317 — for every
+ * query, because the match ORs the words and almost everything in the collection
+ * contains one of them. It ranks sensibly but it cannot tell you a work is
+ * actually a landscape. A `terms` filter on `subject_titles` can, and it is what
+ * the topic counts were measured with.
+ *
+ * Posted rather than sent as a query string: the same JSON passed as `?query=`
+ * is silently ignored, which is how the first version of this came to return the
+ * same 133,418 rows for all nine topics.
+ */
+const artworksBySubject = async (
+  subjects: readonly string[],
+  limit: number,
+  page = 1,
+): Promise<Artwork[]> => {
+  const body = {
+    limit,
+    page,
+    fields: FIELDS,
+    query: {
+      bool: {
+        filter: [
+          // Only works the museum itself marks public domain. Anything else is
+          // copyrighted and out of scope (ARCHITECTURE Appendix A).
+          { term: { is_public_domain: true } },
+          // A catalogue record with no digitised image cannot be a tile.
+          { exists: { field: "image_id" } },
+          { terms: { "subject_titles.keyword": [...subjects] } },
+        ],
+      },
+    },
+  };
+  const envelope = searchEnvelopeSchema.parse(
+    await fetchJson(AIC_SEARCH, { method: "POST", body: JSON.stringify(body) }),
+  );
+  return parseItems(
+    envelope.data,
+    artworkSchema,
+    `subjects ${subjects[0]} p${page}`,
+  );
+};
+
+/**
+ * Works matching words, for the passes that hunt a *shape* or a *colour* rather
+ * than a subject — "hanging scroll", "violet flower". Relevance is exactly what
+ * those want, and subject membership is not.
+ */
+const artworksByWords = async (
   query: string,
   limit: number,
-): Promise<AicArtwork[]> => {
-  const url = new URL("https://api.artic.edu/api/v1/artworks/search");
+): Promise<Artwork[]> => {
+  const url = new URL(AIC_SEARCH);
   url.searchParams.set("q", query);
   url.searchParams.set("limit", String(limit));
-  url.searchParams.set("fields", AIC_FIELDS);
-  // Only works the museum itself marks public domain. Anything else is
-  // copyrighted and out of scope (ARCHITECTURE Appendix A).
+  url.searchParams.set("fields", FIELDS.join(","));
   url.searchParams.set("query[term][is_public_domain]", "true");
-  const body = aicSearchSchema.parse(await fetchJson(url.toString()));
-  return parseItems(body.data, aicArtworkSchema, `aic "${query}"`);
+  const envelope = searchEnvelopeSchema.parse(await fetchJson(url.toString()));
+  return parseItems(envelope.data, artworkSchema, `words "${query}"`);
+};
+
+/**
+ * The colour to paint under the tile while the image loads.
+ *
+ * **`color` is not a dominant colour for a painting, and taking it on trust was
+ * wrong.** The museum ships it with a `percentage` saying how much of the image
+ * it covers, and measured over twelve portraits only *one* was above 10%: three
+ * were 0.00%, one of them `h353` — a red — from a **three-pixel** cluster, on
+ * Cassatt's pale blue "The Child's Bath". Used anyway, that colour is the
+ * placeholder a reader sees before the image arrives *and* the row's membership
+ * of a search swatch, so the Yellow filter filled with paintings that are not
+ * yellow: 28.4% of the library, which is what made `colors.test.ts`'s ceiling
+ * look like it needed raising. The ceiling was not the problem.
+ *
+ * So `color` is used only when it covers enough of the image to be the thing a
+ * reader would call its colour, and otherwise the `lqip` — a ~10-pixel GIF of
+ * the actual image — is averaged instead. A review caught this.
+ */
+const MIN_COLOUR_COVERAGE = 0.1;
+
+const dominantColourOf = (artwork: Artwork): string | null => {
+  const { color, thumbnail } = artwork;
+  const covers = (color?.percentage ?? 0) >= MIN_COLOUR_COVERAGE;
+  if (color && covers) return hslToHex(color.h, color.s, color.l);
+
+  // The image's own average, or the accent colour if there is no placeholder to
+  // average — a wrong-ish colour still beats refusing a row the layout can
+  // otherwise place.
+  return (
+    averageOfLqip(thumbnail?.lqip) ??
+    (color ? hslToHex(color.h, color.s, color.l) : null)
+  );
+};
+
+/**
+ * Works whose *dominant colour* falls in a hue range.
+ *
+ * **This is the question the colour top-up actually has**, and the first version
+ * asked a different one. It searched words — "violet iris flower", "magenta
+ * peony" — and kept 0 rows for both buckets, because the dominant colour of a
+ * painting of a violet iris is the brown it was painted against. The museum
+ * stores `color` as HSL, so the hue can be filtered directly: measured
+ * 9 December 2026, 11 public-domain works sit in purple's 265–295° and 69 in
+ * magenta's 305–335°.
+ *
+ * The computed bucket still decides what is kept: a row the hue filter returned
+ * but our own boundaries place elsewhere is discarded rather than relabelled.
+ */
+const artworksByHue = async (
+  hueFrom: number,
+  hueTo: number,
+  limit: number,
+): Promise<Artwork[]> => {
+  const body = {
+    limit,
+    fields: FIELDS,
+    query: {
+      bool: {
+        filter: [
+          { term: { is_public_domain: true } },
+          { exists: { field: "image_id" } },
+          { range: { "color.h": { gte: hueFrom, lt: hueTo } } },
+          // **Coverage, not saturation**, and the swap is the whole fix. Asking
+          // for `s >= 15` returned 1 work in the purple range, because this
+          // collection's purples are muted lavenders and aubergines; asking for
+          // a colour that actually covers a tenth of the image returns 277. It
+          // also matches what `dominantColourOf` will do with the row: below
+          // that coverage it ignores `color` entirely and averages the
+          // placeholder instead, so a row fetched on a 0.3% accent would not
+          // land in the bucket it was fetched for.
+          { range: { "color.percentage": { gte: MIN_COLOUR_COVERAGE } } },
+          // **And a saturation floor, which is not the one that was here
+          // before.** `s >= 15` *alone* returned 1 purple work, because it was
+          // matching accent colours covering a fraction of a percent. Paired
+          // with coverage it means something different: a colour that both
+          // dominates the image and has enough hue for our own boundaries to
+          // call it purple rather than grey (`ACHROMATIC_SATURATION` is 10%).
+          // Without it the candidate pool is 277 muted lavenders that all
+          // compute to black-and-white and are discarded locally.
+          { range: { "color.s": { gte: 12 } } },
+        ],
+      },
+    },
+  };
+  const envelope = searchEnvelopeSchema.parse(
+    await fetchJson(AIC_SEARCH, { method: "POST", body: JSON.stringify(body) }),
+  );
+  return parseItems(envelope.data, artworkSchema, `hue ${hueFrom}-${hueTo}`);
 };
 
 /** The museum returns a dominant colour as HSL with `s` and `l` as percentages. */
@@ -249,22 +362,143 @@ const hslToHex = (h: number, s: number, l: number): string => {
   return `#${channel(rgb[0])}${channel(rgb[1])}${channel(rgb[2])}`;
 };
 
-const aicRow = (artwork: AicArtwork, topic: Topic): PhotoRow | null => {
+/**
+ * The average of the thumbnail's own placeholder, for the rows the museum gives
+ * no `color` for.
+ *
+ * **Measured: 1 row in 43 has no `color`**, and `dominant_color` is `NOT NULL`
+ * because the layout paints it under every tile before the image arrives. A grey
+ * default would be a visible lie on a gold-leaf screen; the `lqip` is a ~10-pixel
+ * GIF of the actual image, so its colour table averages to something true.
+ *
+ * The GIF's global colour table starts at byte 13, three bytes per entry.
+ */
+const averageOfLqip = (lqip: string | null | undefined): string | null => {
+  if (!lqip?.startsWith("data:image/gif;base64,")) return null;
+  const bytes = Buffer.from(lqip.slice(lqip.indexOf(",") + 1), "base64");
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  let entries = 0;
+  for (let at = 13; at + 2 < Math.min(bytes.length, 13 + 48); at += 3) {
+    red += bytes[at];
+    green += bytes[at + 1];
+    blue += bytes[at + 2];
+    entries++;
+  }
+  if (entries === 0) return null;
+  const channel = (total: number) =>
+    Math.round(total / entries)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(red)}${channel(green)}${channel(blue)}`;
+};
+
+/**
+ * A description worth announcing, or nothing.
+ *
+ * **Measured: 26 of 43 descriptions are the generic form** — "A work made of oil
+ * on panel", which is the museum's placeholder for an undescribed work. It is
+ * *worse* than the title for someone who cannot see the image: the title at
+ * least names the subject. So the generic form is rejected and `altTextFor`
+ * falls back to the title, which is what that fallback is for.
+ */
+const GENERIC_ALT = /^a work made of/i;
+
+const describedAlt = (artwork: Artwork): string | null => {
+  const text = artwork.thumbnail?.alt_text?.trim();
+  if (!text || GENERIC_ALT.test(text)) return null;
+  return text;
+};
+
+/**
+ * Which of our nine topics a work belongs to, from its own subjects.
+ *
+ * **Derived, not assigned.** The pass that found a work knows which topic it
+ * searched for, but the work may carry two or three of our subjects — a seascape
+ * is Water *and* Landscapes. Deriving every match here is what ARCHITECTURE
+ * Appendix D.1 means by "an image can belong to two topics", and it is cheaper
+ * and more honest than searching the same work under nine queries.
+ *
+ * Returns an empty array for a work in none of them, which is a real case for
+ * the shape and colour passes: those hunt a 1:12 scroll or a magenta plate, and
+ * such a work belongs in All and in no tab rather than being filed under a
+ * subject it does not have.
+ */
+const topicsFor = (artwork: Artwork): Topic[] => {
+  const subjects = new Set(
+    (artwork.subject_titles ?? []).map((s) => s.toLowerCase()),
+  );
+  return TOPICS.filter(({ slug }) =>
+    TOPIC_SUBJECTS[slug].some((term) => subjects.has(term.toLowerCase())),
+  ).map(({ slug }) => slug);
+};
+
+const artworkRow = (artwork: Artwork, topics: Topic[]): PhotoRow | null => {
+  // The licence is checked per row, not trusted from the query: two of the first
+  // forty-five rows a filtered search returned were not public domain.
   if (!artwork.is_public_domain) return null;
-  if (!artwork.image_id || !artwork.color) return null;
+  if (!artwork.image_id) return null;
 
   const width = artwork.thumbnail?.width ?? 0;
   const height = artwork.thumbnail?.height ?? 0;
   if (!width || !height) return null;
 
-  const altText = artwork.thumbnail?.alt_text?.trim() || null;
+  const dominantColor = dominantColourOf(artwork);
+  if (!dominantColor) return null;
+
   const title = artwork.title?.trim() || null;
+  const altText = describedAlt(artwork);
   if (!altText && !title) return null;
 
-  const dominantColor = hslToHex(
-    artwork.color.h,
-    artwork.color.s,
-    artwork.color.l,
+  /**
+   * The slug first, then the work's own subjects and style.
+   *
+   * **Order decides what survives the cap of ten** (Boyan, 9 December 2026).
+   * `term_titles` is the union of subject, style, classification and material —
+   * verified — so taking it whole fills the cap with "oil paint (paint)" and
+   * "organic material", and those become chips on the detail page that link to a
+   * search nobody wants. Subject and style are the picture and the period, which
+   * is what a reader clicking a chip is asking about.
+   */
+  /**
+   * The slug, then the **movement**, then the subjects.
+   *
+   * **Style comes before subject because of the cap, and a review measured the
+   * cost of having it last.** 153 of 236 rows filled all ten tags, and
+   * `style_titles` sat behind a subject list that is often fifteen terms long —
+   * so the movement was truncated off exactly the rows that are richest:
+   * `ukiyo-e` survived on **0** rows and `impressionism` on 12. That is the
+   * opposite of what `topics.ts` says this design is for, which is that
+   * movements are the interesting tags precisely because they are not tabs.
+   *
+   * Subjects still fill most of the space, which is right — they describe the
+   * picture. Style is one or two terms and goes first because it is the one a
+   * reader would click.
+   */
+  const described = [
+    ...topics,
+    ...(artwork.style_titles ?? []),
+    ...(artwork.subject_titles ?? []),
+  ];
+
+  /**
+   * **What the object is, when nobody recorded what the picture shows.**
+   * Measured: 5 rows in 236 have no subject, no style and no topic — catalogued
+   * works whose only terms are a classification, like the etching "The
+   * Swineherd" (`["etching", "print", "prints and drawing"]`). Zero tags means
+   * no chips on the detail page, nothing for search to match beyond the title,
+   * and nothing for the typeahead, so classification is the floor.
+   *
+   * A *fallback* and not part of the normal set on purpose: taking
+   * classification for every row is what fills the cap of ten with "oil paint
+   * (paint)" and turns the chips into a materials list.
+   */
+  const tags = normaliseTags(
+    (described.length > 0
+      ? described
+      : [...topics, ...(artwork.classification_titles ?? [])]
+    ).join(", "),
   );
 
   return {
@@ -276,14 +510,16 @@ const aicRow = (artwork: AicArtwork, topic: Topic): PhotoRow | null => {
     altText,
     title,
     creatorName: artwork.artist_title?.trim() || null,
-    creatorUrl: null,
+    creatorUrl: artwork.artist_id
+      ? `https://www.artic.edu/artists/${artwork.artist_id}`
+      : null,
     sourceUrl: `https://www.artic.edu/artworks/${artwork.id}`,
     unsplashBaseUrl: null,
     aicImageId: artwork.image_id,
     cdnKey: null,
     orientation: orientationFor(width, height),
     colorBucket: colorBucketFor(dominantColor),
-    tags: [topic],
+    tags,
     feedRank: 0,
   };
 };
@@ -293,11 +529,15 @@ const aicRow = (artwork: AicArtwork, topic: Topic): PhotoRow | null => {
 /**
  * A unique integer per pin, derived from its id.
  *
- * The Editorial and topic feeds are ordered by it, so it has to mix the two
- * sources — ordering by anything the sources supply would group all the
- * photographs before all the paintings. Hashing the id gives a fixed, arbitrary
- * interleaving that is the same on every machine, which is what the keyset cursor
- * needs (Appendix D.1).
+ * The All and topic feeds are ordered by it, so it has to mix the subjects —
+ * ordering by anything the museum supplies would group all the landscapes before
+ * all the portraits, and the wall would read as nine blocks. Hashing the id gives
+ * a fixed, arbitrary interleaving that is the same on every machine, which is
+ * what the keyset cursor needs (Appendix D.1).
+ *
+ * **Non-negative, always.** Negative ranks are reserved for uploads, which take
+ * `MIN(feed_rank) - 1` so the newest sits first in All (Boyan, 9 December 2026).
+ * A library row straying negative would collide with that.
  */
 const assignFeedRanks = (rows: PhotoRow[]): PhotoRow[] => {
   const taken = new Set<number>();
@@ -309,9 +549,9 @@ const assignFeedRanks = (rows: PhotoRow[]): PhotoRow[] => {
         (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
       hash >>>= 0;
     }
-    // Collisions are vanishingly unlikely at 200 rows and catastrophic for a
-    // keyset cursor if they happen, so step until the rank is free rather than
-    // hoping.
+    // Collisions are vanishingly unlikely at a few hundred rows and catastrophic
+    // for a keyset cursor if they happen, so step until the rank is free rather
+    // than hoping.
     let rank = hash % 1_000_000;
     while (taken.has(rank)) rank = (rank + 1) % 1_000_000;
     taken.add(rank);
@@ -325,15 +565,16 @@ const assignFeedRanks = (rows: PhotoRow[]): PhotoRow[] => {
 /**
  * Appendix C rule 1 asks the fixture to include a 1:12 scroll, a 5:1 panorama, a
  * square and one image with no alt text, because each one is a shape the layout
- * either clamps or places badly, and a fixture of ordinary photographs never
+ * either clamps or places badly, and a fixture of ordinary rectangles never
  * exercises the clamp at all.
  *
  * The museum holds real examples, so they are searched for by name and then
- * picked by measured aspect ratio rather than invented.
+ * picked by measured aspect ratio rather than invented. **No topic is forced on
+ * them**: `topicsFor` decides, and a hanging scroll in none of our nine subjects
+ * simply appears in All.
  */
 const EXTREME_SEARCHES: {
   label: string;
-  topic: Topic;
   /** Tried in order; the best row across all of them wins. */
   queries: string[];
   /** Larger is more extreme. */
@@ -345,7 +586,6 @@ const EXTREME_SEARCHES: {
 }[] = [
   {
     label: "tall scroll",
-    topic: "still",
     // Pillar prints (hashira-e) and hanging scrolls are the museum's tallest
     // public-domain formats by a wide margin.
     queries: [
@@ -363,7 +603,6 @@ const EXTREME_SEARCHES: {
   },
   {
     label: "wide panorama",
-    topic: "mountains",
     queries: [
       "handscroll landscape",
       "panorama scroll",
@@ -377,7 +616,6 @@ const EXTREME_SEARCHES: {
   },
   {
     label: "square",
-    topic: "still",
     queries: ["square plate", "square tile ornament", "square album leaf"],
     // Closest to square, so `measure` is 0 for an exact square and negative for
     // anything else.
@@ -391,66 +629,54 @@ const EXTREME_SEARCHES: {
 ];
 
 /**
- * Colour buckets the topic searches are unlikely to fill.
+ * Colour buckets the subject passes are unlikely to fill.
  *
  * A bucket is computed from an image's dominant colour, never searched for, so a
- * library gathered by topic reflects what photographers point cameras at —
- * forests, coasts and cities are green, blue, grey and brown. Purple and magenta
- * can end up with no rows at all, and an empty bucket is a swatch in the search
- * UI that can only ever return nothing: a control that looks broken rather than
- * a filter with no matches.
+ * library gathered by subject reflects what the collection is made of — and a
+ * museum's public domain is oil, ink and paper. Measured on the first
+ * artwork-only run: yellow 67, orange 46, black-and-white 55, **purple 0 and
+ * magenta 0**. An empty bucket is a swatch in the search UI that can only ever
+ * return nothing: a control that looks broken rather than a filter with no
+ * matches.
  *
- * So the buckets that come up empty get their own pass. The queries name things
- * that are actually those colours; the bucket is still *computed* from whatever
- * dominant colour the source reports, and a row whose colour lands elsewhere is
- * discarded rather than relabelled.
+ * So those two buckets are asked for by hue, inside our own boundaries
+ * (`HUE_RANGES` in `lib/search/colors.ts`: purple is 260–300°, magenta
+ * 300–340°). The range is kept a few degrees inside each edge so that
+ * converting the museum's HSL to hex and back cannot round a row across the
+ * boundary into a bucket it was not fetched for.
  */
-const COLOR_TOPUP_SEARCHES: {
+const COLOR_TOPUP_HUES: {
   bucket: ColorBucket;
-  topic: Topic;
-  queries: string[];
+  hueFrom: number;
+  hueTo: number;
 }[] = [
-  {
-    bucket: "purple",
-    topic: "night",
-    queries: [
-      "purple neon light",
-      "lavender field",
-      "violet flower",
-      "purple sky dusk",
-      "ultraviolet light room",
-    ],
-  },
-  {
-    bucket: "magenta",
-    topic: "still",
-    queries: [
-      "magenta flower",
-      "pink neon sign",
-      "fuchsia petals",
-      "pink blossom",
-      "magenta light portrait",
-    ],
-  },
+  // **Measured 9 December 2026: the museum's entire public-domain collection
+  // holds ONE work whose dominant colour is purple** (a furnishing-fabric
+  // panel) and nine that are magenta, mostly textiles. So this pass cannot
+  // reach `TOPUP_PER_BUCKET` for purple and is not supposed to — `keepUpTo`
+  // takes what exists, and the guard at the end of the run asks only that no
+  // swatch is empty. A filter offering purple and returning one artwork is
+  // honest; one returning nothing is a broken control.
+  { bucket: "purple", hueFrom: 255, hueTo: 300 },
+  { bucket: "magenta", hueFrom: 300, hueTo: 340 },
 ];
 
-/** How many rows a top-up pass aims for. More than one, so the bucket's feed is not a single tile. */
+/** How many rows a top-up aims for. More than one, so the bucket's feed is not a single tile. */
 const TOPUP_PER_BUCKET = 4;
 
 /**
  * Add up to `limit` new rows to the library, and say how many were added.
  *
- * All three gathering passes want the same three rules — stop at the limit, skip
- * anything the row builder rejects, and never replace a row already held, which
- * is what makes a photo found under two topics keep the first (ARCHITECTURE §4).
+ * Every gathering pass wants the same three rules — stop at the limit, skip
+ * anything the row builder rejects, and never replace a row already held.
  * `accept` is the one part that differs: the colour pass also discards a row
  * whose computed bucket is not the one it is filling.
  */
-const keepUpTo = <T,>(
+const keepUpTo = (
   library: Map<string, PhotoRow>,
-  items: readonly T[],
+  items: readonly Artwork[],
   limit: number,
-  toRow: (item: T) => PhotoRow | null,
+  toRow: (item: Artwork) => PhotoRow | null,
   accept: (row: PhotoRow) => boolean = () => true,
 ): number => {
   let kept = 0;
@@ -465,60 +691,85 @@ const keepUpTo = <T,>(
 };
 
 /**
- * What to search each source for, per topic.
+ * The museum's own subject terms for each of our nine topics.
  *
- * **It lives here because this is the only thing that reads it.** It was a pair
- * of fields on `TOPICS`, in `src/lib/feed/topics.ts` — which the browser now
- * imports for the search field's dropdown, so every page was shipping ingest
- * configuration no browser can act on.
+ * **It lives here because this is the only thing that reads it.** `topics.ts`
+ * holds a slug and a label and nothing about where images come from — the
+ * browser imports that file for the search field's dropdown, and ingest
+ * configuration has no business in a client bundle.
  *
- * The keywords differ per source on purpose: "fog forest" finds photographs; a
- * museum catalogue answers better to the names of things it holds.
+ * **Grouped, because the vocabulary has twins and noise.** "portrait" (1,615
+ * works) and "portraits" (1,559) are separate terms; "Collected by Hugh Edwards"
+ * (1,259) sits in the subject list as though it were a subject. Counts measured
+ * 9 December 2026 against public-domain works with an image: Portraits 2,162 ·
+ * Vessels 1,935 · Religion 1,411 · Landscapes 1,206 · Animals 887 · Flowers 738 ·
+ * Interiors 508 · Cities 457 · Water 345.
  *
  * `Record<Topic, …>` rather than a lookup with a fallback, so adding a tenth
  * topic fails to compile here instead of quietly ingesting nothing for it.
  */
-const TOPIC_QUERIES: Record<Topic, { unsplash: string; museum: string }> = {
-  forest: { unsplash: "fog forest", museum: "forest trees landscape" },
-  coast: { unsplash: "coast sea waves", museum: "seascape coast harbor" },
-  mountains: { unsplash: "mountains peaks", museum: "mountain landscape" },
-  cities: { unsplash: "city street architecture", museum: "city street view" },
-  interiors: { unsplash: "interior room design", museum: "interior room" },
-  still: { unsplash: "still life objects", museum: "still life" },
-  animals: { unsplash: "wild animals", museum: "animals birds" },
-  night: { unsplash: "night sky stars", museum: "night moon" },
-  people: { unsplash: "portrait people", museum: "portrait figure" },
+const TOPIC_SUBJECTS: Record<Topic, string[]> = {
+  portraits: [
+    "portrait",
+    "portraits",
+    "portraits: male subject",
+    "portraits: female subject",
+    "busts",
+    "profile",
+  ],
+  landscapes: ["landscapes", "landscape", "trees", "foliage", "sky"],
+  animals: ["animals", "animal", "birds", "horses", "dogs"],
+  flowers: ["flowers", "flower", "floral", "plants"],
+  interiors: ["interiors", "interior", "rooms", "furniture"],
+  cities: [
+    "cities",
+    "cityscapes",
+    "city",
+    "architecture",
+    "Chicago",
+    "streets",
+  ],
+  water: ["water", "seascapes", "rivers", "boats", "ships"],
+  religion: [
+    "religion",
+    "religious",
+    "gods (deities)",
+    "goddesses",
+    "religious figures",
+    "Christian subjects",
+    "Christianity",
+    "religious scenes",
+  ],
+  vessels: ["vessels", "containers", "decorative arts"],
 };
 
 const main = async () => {
   const rows = new Map<string, PhotoRow>();
 
   for (const topic of TOPICS) {
-    const photos = await unsplashPhotos(TOPIC_QUERIES[topic.slug].unsplash, 2);
-    const kept = keepUpTo(rows, photos, UNSPLASH_PER_TOPIC, (photo) =>
-      unsplashRow(photo, topic.slug),
-    );
-    process.stdout.write(`unsplash ${topic.slug}: ${kept}\n`);
-  }
-
-  for (const topic of TOPICS) {
-    const artworks = await aicArtworks(
-      TOPIC_QUERIES[topic.slug].museum,
-      ARTWORKS_PER_TOPIC * 6,
+    // Asked for more than we keep: the licence check, a missing image and a
+    // missing colour all reject rows, and a work already held under another
+    // subject is skipped rather than replaced.
+    const artworks = await artworksBySubject(
+      TOPIC_SUBJECTS[topic.slug],
+      ARTWORKS_PER_TOPIC * 3,
     );
     const kept = keepUpTo(rows, artworks, ARTWORKS_PER_TOPIC, (artwork) =>
-      aicRow(artwork, topic.slug),
+      artworkRow(artwork, topicsFor(artwork)),
     );
-    process.stdout.write(`aic ${topic.slug}: ${kept}\n`);
+    process.stdout.write(`${topic.slug.padEnd(11)} ${kept}\n`);
   }
 
   for (const extreme of EXTREME_SEARCHES) {
     const candidates: PhotoRow[] = [];
     for (const query of extreme.queries) {
-      const artworks = await aicArtworks(query, 60);
+      const artworks = await artworksByWords(query, 60);
       for (const artwork of artworks) {
-        const row = aicRow(artwork, extreme.topic);
-        if (row && !rows.has(row.id)) candidates.push(row);
+        const row = artworkRow(artwork, topicsFor(artwork));
+        // A row already held still counts as a candidate: excluding it let this
+        // pass abort the whole run demanding a shape the library had already
+        // picked up under a subject. A review found it.
+        if (row) candidates.push(row);
       }
     }
 
@@ -549,22 +800,23 @@ const main = async () => {
     );
   }
 
-  for (const topup of COLOR_TOPUP_SEARCHES) {
-    // Rows the topic passes already happened to put in this bucket count towards
-    // the target, so a bucket the library filled on its own costs no requests.
+  for (const topup of COLOR_TOPUP_HUES) {
+    // Rows the subject passes already happened to put in this bucket count
+    // towards the target, so a bucket the library filled on its own costs no
+    // requests.
     let held = [...rows.values()].filter(
       (row) => row.colorBucket === topup.bucket,
     ).length;
-    for (const query of topup.queries) {
-      if (held >= TOPUP_PER_BUCKET) break;
-      const photos = await unsplashPhotos(query, 1);
+    if (held < TOPUP_PER_BUCKET) {
+      const artworks = await artworksByHue(topup.hueFrom, topup.hueTo, 40);
       held += keepUpTo(
         rows,
-        photos,
+        artworks,
         TOPUP_PER_BUCKET - held,
-        (photo) => unsplashRow(photo, topup.topic),
-        // The bucket is computed, so most results from a "purple" query are not
-        // in the purple bucket. Only the ones that land there are kept.
+        (artwork) => artworkRow(artwork, topicsFor(artwork)),
+        // The bucket is still *computed* from the hex, not taken from the query:
+        // a row the hue filter returned but our own boundaries put elsewhere is
+        // discarded rather than relabelled.
         (row) => row.colorBucket === topup.bucket,
       );
     }
@@ -580,9 +832,25 @@ const main = async () => {
   if (!fallbackTarget) throw new Error("no row has a title to fall back to");
   fallbackTarget.altText = null;
 
-  const artworks = ranked.filter((row) => row.source === "aic").length;
   const missingAlt = ranked.filter((row) => !altTextFor(row)).length;
   if (missingAlt > 0) throw new Error(`${missingAlt} rows have no alt text`);
+
+  // Every tab has to be able to return something. A topic with no rows is a tab
+  // that answers nothing, which is worse than a tab that does not exist.
+  const perTopic = TOPICS.map(({ slug }) => ({
+    slug,
+    count: ranked.filter((row) => row.tags.includes(slug)).length,
+  }));
+  process.stdout.write(
+    `\ntopics: ${perTopic.map(({ slug, count }) => `${slug} ${count}`).join(", ")}\n`,
+  );
+  const emptyTopics = perTopic.filter(({ count }) => count === 0);
+  if (emptyTopics.length > 0) {
+    throw new Error(
+      `empty topics: ${emptyTopics.map((t) => t.slug).join(", ")}. ` +
+        `Widen their terms in TOPIC_SUBJECTS.`,
+    );
+  }
 
   // Every swatch the search UI offers has to be able to return something, so an
   // empty bucket stops the run rather than being written and discovered later as
@@ -593,7 +861,7 @@ const main = async () => {
     count: ranked.filter((row) => row.colorBucket === bucket).length,
   }));
   process.stdout.write(
-    `\ncolours: ${perBucket
+    `colours: ${perBucket
       .map(({ bucket, count }) => `${bucket} ${count}`)
       .join(", ")}\n`,
   );
@@ -601,22 +869,31 @@ const main = async () => {
   if (empty.length > 0) {
     throw new Error(
       `empty colour buckets: ${empty.map((entry) => entry.bucket).join(", ")}. ` +
-        `Add queries for them to COLOR_TOPUP_SEARCHES — an empty bucket is a ` +
+        `Add a hue range for them to COLOR_TOPUP_HUES — an empty bucket is a ` +
         `swatch that can only ever return nothing.`,
     );
   }
 
+  // Rows in at least one of the nine, which is what the header claims. It
+  // counted `tags.length > 0` before and so reported every row — a review
+  // caught the two numbers disagreeing by eleven.
+  const inATopic = ranked.filter((row) =>
+    TOPICS.some(({ slug }) => row.tags.includes(slug)),
+  ).length;
   const header = `// GENERATED by scripts/build-fixtures.mts on ${new Date()
     .toISOString()
     .slice(0, 10)}. Do not edit by hand.
 //
-// ${ranked.length} pins, ${artworks} of them artworks, from Unsplash's public
-// search and the Art Institute of Chicago's public API. Metadata only — no image
-// file was copied, which is what Unsplash's API guidelines require.
+// ${ranked.length} public-domain artworks from the Art Institute of Chicago,
+// ${inATopic} of them in at least one of the nine topics. Metadata only — no image
+// file was copied; tiles load from the museum's IIIF server until M12 publishes
+// variants to R2.
 //
 // This is phase 1's whole library: every screen from M2 to M8 is built against
 // it, with no database. M10 replaces the service's body with Postgres queries
-// and this module stops being read (ARCHITECTURE Appendix C).
+// and this module stops being read (ARCHITECTURE Appendix C). The database seed
+// is 300 per topic; this file is deliberately smaller, because what the specs
+// need is every shape, colour and topic present rather than volume.
 import type { PhotoRow } from "@/lib/feed/pin";
 
 export const FIXTURE_PINS: readonly PhotoRow[] = ${JSON.stringify(
@@ -628,7 +905,8 @@ export const FIXTURE_PINS: readonly PhotoRow[] = ${JSON.stringify(
 
   await writeFile(OUT, header, "utf8");
   process.stdout.write(
-    `\nwrote ${ranked.length} pins (${artworks} artworks) to ${OUT.pathname}\n`,
+    `\nwrote ${ranked.length} artworks to ${OUT.pathname}\n` +
+      `max tags on a row: ${Math.max(...ranked.map((r) => r.tags.length))} (cap ${MAX_TAGS})\n`,
   );
 };
 

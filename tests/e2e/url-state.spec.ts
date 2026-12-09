@@ -15,7 +15,13 @@ import { boxesByHref, gotoWall, waitForWall } from "./helpers/wall";
  */
 
 const WIDTH = 1200;
-const FILTERED = "/search?q=sea&orientation=landscape&color=teal";
+// **Chosen against the real library, not by taste.** This was
+// `q=sea&orientation=landscape&color=teal`, which matched 23 photographs and
+// matches 0 artworks — teal holds 2 rows in a collection of oil and paper, so
+// the wall never appeared and three specs timed out waiting for a tile.
+// Measured: `water` + landscape + black-and-white is 23 rows.
+const FILTERED =
+  "/search?q=water&orientation=landscape&color=black_and_white";
 
 test("a filtered search opened cold renders the identical grid", async ({
   page,
@@ -43,7 +49,12 @@ test("the filters are applied, not merely displayed", async ({ page }) => {
   // The failure the pixel comparison above cannot see: both pages agreeing on
   // the *wrong* feed. A filter that is parsed and then dropped shows the whole
   // search under a bar claiming two filters, identically in every tab.
-  await gotoWall(page, WIDTH, { path: "/search?q=sea" });
+  // **The same query as `FILTERED`, unfiltered**, or the comparison is between
+  // two different searches: the baseline was `q=sea` (7 rows) against a filtered
+  // `q=water` (23), so "filtered < unfiltered" failed on arithmetic rather than
+  // on a dropped filter. Measured: `water` is 53 rows, 23 of them landscape and
+  // black-and-white.
+  await gotoWall(page, WIDTH, { path: "/search?q=water" });
   const unfiltered = (await boxesByHref(page)).size;
 
   await gotoWall(page, WIDTH, { path: FILTERED });
@@ -52,7 +63,7 @@ test("the filters are applied, not merely displayed", async ({ page }) => {
   expect(filtered).toBeLessThan(unfiltered);
   // And the bar says what was applied, so the heading and the results agree.
   await expect(
-    page.getByRole("link", { name: "Teal", exact: true }),
+    page.getByRole("link", { name: "Black and white", exact: true }),
   ).toHaveAttribute("aria-current", "true");
   await expect(
     page.getByRole("link", { name: "Landscape", exact: true }),
@@ -67,24 +78,24 @@ test("back and forward move through the searches that were submitted", async ({
   // which `history-entries.spec.ts` covers — and that difference is the whole
   // design: Back should undo navigations, not keystrokes.
   await gotoWall(page, WIDTH, { path: "/" });
-  // Scoped to the nav: tile alt text contains words like "night", so an
+  // Scoped to the nav: tile alt text contains words like "religion", so an
   // unscoped name matches photographs as well as the tab.
   await page
     .getByRole("navigation", { name: "Topics" })
-    .getByRole("link", { name: "Night", exact: true })
+    .getByRole("link", { name: "Religion & myth", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/topic\/night$/);
+  await expect(page).toHaveURL(/\/topic\/religion$/);
 
   await gotoWall(page, WIDTH, { path: "/search?q=sea" });
   await expect(page).toHaveURL(/q=sea/);
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/topic\/night$/);
+  await expect(page).toHaveURL(/\/topic\/religion$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
 
   await page.goForward();
-  await expect(page).toHaveURL(/\/topic\/night$/);
+  await expect(page).toHaveURL(/\/topic\/religion$/);
   // And the restored page is a working wall, not an empty shell: a feed keyed
   // by its generation can come back mounted but with no pins if the key and the
   // data disagree.
@@ -94,7 +105,7 @@ test("back and forward move through the searches that were submitted", async ({
 test("an empty result names the query and the filters that emptied it", async ({
   page,
 }) => {
-  // The dead end from `ux-13`. "No photos match 'sea'" in front of a reader
+  // The dead end from `ux-13`. "No artworks match 'sea'" in front of a reader
   // whose portrait filter is what emptied the results blames their word for
   // their filter — and retyping the word, the obvious next move, cannot work.
   // `empty-state.test.ts` owns the sentence; this checks the screen really
@@ -104,7 +115,7 @@ test("an empty result names the query and the filters that emptied it", async ({
 
   await expect(
     page.getByRole("heading", {
-      name: /No photos match “sea” in portrait, yellow/,
+      name: /No artworks match “sea” in portrait, yellow/,
     }),
   ).toBeVisible();
 
@@ -154,15 +165,15 @@ test("the topic tabs work with no JavaScript; the filter bar is hidden", async (
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Topics" })
-    .getByRole("link", { name: "Night", exact: true })
+    .getByRole("link", { name: "Religion & myth", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/topic\/night$/);
+  await expect(page).toHaveURL(/\/topic\/religion$/);
   await waitForWall(page);
 
   // The search page still offers a usable search box, un-prefilled.
   await page.goto("/search?q=sea");
   await expect(
-    page.getByRole("searchbox", { name: "Search photos" }),
+    page.getByRole("searchbox", { name: "Search artworks" }),
   ).toBeVisible();
 
   // And the filter bar is present in the markup but not shown — the limitation,

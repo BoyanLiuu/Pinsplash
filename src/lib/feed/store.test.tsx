@@ -40,7 +40,7 @@ const pin = (id: string): Pin => ({
   width: 100,
   height: 150,
   orientation: "portrait",
-  tags: ["forest"],
+  tags: ["landscapes"],
   images: {
     "236x": { width: 236, height: 354, url: "https://example.test/i.jpg" },
   },

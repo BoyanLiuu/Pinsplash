@@ -33,12 +33,12 @@ test("each board shows its name and count, and the header totals them", async ({
   await expect(page.locator(".board-card")).toHaveCount(3);
   await expect(
     page.locator(".board-card", { hasText: "Fog studies" }),
-  ).toContainText("4 photos");
+  ).toContainText("4 artworks");
   // Singular and the zero case, which are the two a template gets wrong.
   await expect(
     page.locator(".board-card", { hasText: "Studio wall" }),
-  ).toContainText("0 photos");
-  await expect(page.getByText("3 boards · 6 saved photos")).toBeVisible();
+  ).toContainText("0 artworks");
+  await expect(page.getByText("3 boards · 6 saved artworks")).toBeVisible();
 });
 
 test("a cover shows four frames however many photos the board has", async ({
@@ -47,12 +47,12 @@ test("a cover shows four frames however many photos the board has", async ({
   // Every card the same shape, so the grid does not ripple — and an empty board
   // still looks like a board rather than a mistake (`ux-26`).
   await seedDeviceList(page, BOARDS_KEY, [
-    boardFixture({ id: "b-1", name: "One photo", pinIds: [IDS[0]] }),
+    boardFixture({ id: "b-1", name: "One artwork", pinIds: [IDS[0]] }),
     boardFixture({ id: "b-2", name: "Nothing yet" }),
   ]);
   await open(page);
 
-  for (const name of ["One photo", "Nothing yet"]) {
+  for (const name of ["One artwork", "Nothing yet"]) {
     await expect(
       page
         .locator(".board-card", { hasText: name })
@@ -76,7 +76,7 @@ test("a new board can be made from the header or from the grid", async ({
 
   const made = page.locator(".board-card", { hasText: "Blue hour" });
   await expect(made).toBeVisible();
-  await expect(made).toContainText("0 photos");
+  await expect(made).toContainText("0 artworks");
   // Newest first, because a board just made is the one about to be used.
   await expect(page.locator(".board-card").first()).toContainText("Blue hour");
 
@@ -141,7 +141,7 @@ test("the grid says what to do when there are no boards", async ({ page }) => {
   ).toBeVisible();
   // Points at the control that already exists rather than offering a second one.
   await expect(page.getByText(/use New board above/)).toBeVisible();
-  await expect(page.getByText("0 boards · 0 saved photos")).toBeVisible();
+  await expect(page.getByText("0 boards · 0 saved artworks")).toBeVisible();
   // One New board, in the header — not a duplicate in the empty state.
   await expect(page.getByRole("button", { name: "New board" })).toHaveCount(1);
   await expect(

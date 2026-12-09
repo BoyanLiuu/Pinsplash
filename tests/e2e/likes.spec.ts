@@ -38,7 +38,7 @@ test("a liked image appears on /likes and survives a reload", async ({
   await page.goto("/likes");
   await waitForWall(page);
   await expect(page.locator(`[data-pin-id="${pinId}"]`)).toHaveCount(1);
-  await expect(page.getByText("1 photo")).toBeVisible();
+  await expect(page.getByText("1 artwork")).toBeVisible();
 
   // A reload is the only proof it was written rather than held in memory.
   await page.reload();
@@ -135,5 +135,5 @@ test("more likes than one page holds are all shown", async ({ page }) => {
   await expect
     .poll(() => page.locator("[data-pin-id]").count())
     .toBe(ids.length);
-  await expect(page.getByText(`${ids.length} photos`)).toBeVisible();
+  await expect(page.getByText(`${ids.length} artworks`)).toBeVisible();
 });

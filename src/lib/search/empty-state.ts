@@ -5,11 +5,11 @@ import type { SearchState } from "@/lib/search/search-url";
 /**
  * What an empty search says (`impeccable/ux-13`).
  *
- * **It has to name the filters, not just the query.** "No photos match
+ * **It has to name the filters, not just the query.** "No artworks match
  * ‘kyoto’" in front of a reader who has a portrait filter and a blue filter
  * applied is a sentence that blames their word for their filters — and the
  * obvious next move, retyping the word, cannot work. The prototype's own copy
- * names them: *No photos match "kyoto" in portrait, blue*.
+ * names them: *No artworks match "kyoto" in portrait, blue*.
  *
  * A pure function of the state, so the one thing that can be wrong here — the
  * sentence disagreeing with what is applied — is checkable without a browser.
@@ -23,5 +23,5 @@ export const describeEmpty = (state: SearchState): string => {
     .map((label) => label.toLowerCase());
 
   const where = applied.length > 0 ? ` in ${applied.join(", ")}` : "";
-  return `No photos match “${state.q}”${where}`;
+  return `No artworks match “${state.q}”${where}`;
 };

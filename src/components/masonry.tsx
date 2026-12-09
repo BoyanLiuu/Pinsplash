@@ -89,7 +89,7 @@ export const Masonry = ({
    * a screen reader "40 of 40" on a feed of two thousand.
    */
   setSize: number;
-  /** What the list is: "Photographs", "Results for sea". */
+  /** What the list is: "Artworks", "Results for sea". */
   label: string;
   /**
    * What a tile offers, when it is not the feed's like-and-save pair.

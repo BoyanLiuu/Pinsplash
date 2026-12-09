@@ -32,7 +32,7 @@ const upload = async (page: Page) => {
   // **Tagged with a topic slug**, which is how an upload reaches a feed tab
   // since the picker was dropped on 8 December — and therefore the only way it
   // has related images to show.
-  await page.getByLabel(/^Tags/).fill("forest, teal");
+  await page.getByLabel(/^Tags/).fill("landscapes, teal");
   await page.getByRole("button", { name: "Add to the feed" }).click();
   await waitForWall(page);
   const id = await page
@@ -80,13 +80,13 @@ test("an upload has related images, from its own topic", async ({ page }) => {
    * shared topic *then* shared words, and an upload has no row to rank
    * against — so this asks for its topic through the feed kind that already
    * exists rather than inventing a sixth. What must hold is that the wall is
-   * there and full, because an empty "Related photos" heading reads as broken.
+   * there and full, because an empty "Related artworks" heading reads as broken.
    */
   await upload(page);
   await page.locator('[data-pin-id^="upload:"] a.tile-link').click();
 
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Related photos")).toBeVisible();
+  await expect(dialog.getByText("Related artworks")).toBeVisible();
   await expect(
     dialog.locator('[data-wall="related"] [data-pin-id]').first(),
   ).toBeVisible();

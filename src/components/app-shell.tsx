@@ -146,8 +146,8 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
           <Button asChild variant="outline">
             <Link href="/upload">
               <Upload aria-hidden />
-              <span className="hidden sm:inline">Submit an image</span>
-              <span className="sr-only sm:hidden">Submit an image</span>
+              <span className="hidden sm:inline">Submit an artwork</span>
+              <span className="sr-only sm:hidden">Submit an artwork</span>
             </Link>
           </Button>
         </div>

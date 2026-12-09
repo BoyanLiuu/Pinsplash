@@ -19,17 +19,25 @@ import { gotoWall, openOverlay, tileInView } from "./helpers/wall";
 const WIDTH = 1200;
 
 /**
- * An Unsplash row, chosen by **predicate rather than by index**.
+ * Any row, because the library is one source now (9 December 2026).
  *
- * `FIXTURE_PINS[12]` happens to be an Unsplash photograph today. The fixture
- * holds `aic:` rows at indices 4, 9, 19, 20 and on, and the museum's CDN refuses
- * a headless user agent — so re-running the ingest could move an artwork to
- * index 12 and this spec's `naturalWidth > 0` assertion would fail as "the
- * detail image never decoded", i.e. as a product bug. The one assertion in the
- * suite that depends on real image bytes should not depend on a positional
- * accident.
+ * **This used to find an Unsplash row on purpose** — the museum's CDN refuses a
+ * `HeadlessChrome` user agent, and this spec carries one of the two
+ * `naturalWidth > 0` assertions in the suite, so an artwork here would have
+ * failed as "the detail image never decoded", i.e. as a product bug. With the
+ * pivot that predicate returned `undefined` and the failure became a TypeError
+ * on the line below.
+ *
+ * It is safe on an artwork because `playwright.config.ts` sets
+ * `devices["Desktop Chrome"]`, whose real `Chrome/…` string the CDN serves —
+ * which is the same reason `image-loading.spec.ts` can assert that bytes
+ * decode. A context built by hand, without that `use`, sees every artwork 403
+ * and is the trap `openWall`'s doc comment warns about.
+ *
+ * The first row by `feedRank` rather than an index into the middle: it is
+ * deterministic across machines and across a re-seed.
  */
-const subject = FIXTURE_PINS.find((row) => row.source === "unsplash")!;
+const subject = FIXTURE_PINS[0];
 
 test("a photo URL opened cold renders the full page with related images", async ({
   page,
@@ -58,7 +66,7 @@ test("a photo URL opened cold renders the full page with related images", async 
   // And the related wall, through the same Masonry as every other feed. One
   // query for both facts rather than a count and then a list.
   await expect(
-    page.getByRole("heading", { name: "Related photos" }),
+    page.getByRole("heading", { name: "Related artworks" }),
   ).toBeVisible();
   const relatedIds = await page
     .locator('[data-wall="related"] [data-pin-id]')

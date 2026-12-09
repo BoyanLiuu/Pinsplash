@@ -32,7 +32,7 @@ import {
 } from "@/lib/collections/boards";
 import { useReorder } from "@/lib/collections/use-reorder";
 import { useDeviceList } from "@/lib/device/store";
-import { photoCount } from "@/lib/format/counts";
+import { artworkCount } from "@/lib/format/counts";
 import { usePinsByIds } from "@/lib/feed/use-pins-by-ids";
 import { relativeTime } from "@/lib/format/relative-time";
 import { computeFirstPaint } from "@/lib/masonry/first-paint";
@@ -97,7 +97,7 @@ const BoardDetail = ({ board }: { board: Board }) => {
    *
    * **Found by review, and it was worst on a one-photo board**: removing the
    * last photograph left "Removed from this board · Undo" in the wall and
-   * "Photo removed" in the header indefinitely, where `EmptyBoard` belonged —
+   * "Artwork removed" in the header indefinitely, where `EmptyBoard` belonged —
    * so the page never reached the state that tells the reader what to do next.
    * The plan called this a toast, and a toast's defining property is that it
    * goes away.
@@ -168,7 +168,7 @@ const BoardDetail = ({ board }: { board: Board }) => {
             <p className="mt-1 text-sm">{board.description}</p>
           )}
           <p className="mt-1 text-sm text-muted-foreground">
-            {photoCount(count)}
+            {artworkCount(count)}
             {" · "}
             {/* `ux-23` replaces the timestamp with what just happened, which is
                 also the only place the removal is stated in words for a reader
@@ -178,7 +178,7 @@ const BoardDetail = ({ board }: { board: Board }) => {
               // answer changes — see `UpdatedAt`.
               <UpdatedAt key={board.updatedAt} at={board.updatedAt} />
             ) : (
-              "Photo removed"
+              "Artwork removed"
             )}
             {" · "}
             {/* **The sender is told, not only the recipient.** `MissingBoard`
@@ -220,7 +220,7 @@ const BoardDetail = ({ board }: { board: Board }) => {
              * **"Not arrived yet" is not the same as "nothing came back".**
              * The first version read `pins.length === 0` as loading, which is
              * also what a board full of ids the library no longer has looks
-             * like — so such a board sat on "Loading more photos…" for ever,
+             * like — so such a board sat on "Loading more artworks…" for ever,
              * with no error and no explanation. A review found it;
              * `device-wall.tsx` already drew the distinction and this did not.
              */
@@ -349,7 +349,7 @@ const UpdatedAt = ({ at }: { at: number }) => {
  */
 const MissingPhotos = () => (
   <DeadEnd
-    title="These photographs are not here"
+    title="These artworks are not here"
     body="This board still holds them, but none are in the library any more. They may have been withdrawn by their source."
     href="/"
     linkText="Back to the feed"
@@ -370,9 +370,8 @@ const EmptyBoard = () => (
     </div>
     <h2 className="mt-6 text-lg font-semibold">Nothing saved here yet</h2>
     <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-      Save photographs from the feed or from a search and they will appear here,
-      in whatever order you arrange them. The first four become this board’s
-      cover.
+      Save artworks from the feed or from a search and they will appear here, in
+      whatever order you arrange them. The first four become this board’s cover.
     </p>
     <Button asChild className="mt-4">
       <Link href="/">Browse the feed</Link>
@@ -400,9 +399,9 @@ const DeleteBoardDialog = ({
             {/* What is lost and what is not, in that order: the order of the
                 photographs is the part that cannot be rebuilt, and the
                 photographs themselves are the part people fear for. */}
-            The board, its description and the order of its {photoCount(count)}{" "}
-            are removed for good. The photographs themselves stay in the library
-            and in any other board.
+            The board, its description and the order of its{" "}
+            {artworkCount(count)} are removed for good. The artworks themselves
+            stay in the library and in any other board.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

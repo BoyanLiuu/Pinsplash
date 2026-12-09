@@ -60,7 +60,7 @@ export default function PhotoModal({ params }: PageProps<"/photo/[id]">) {
     <Suspense
       fallback={
         <>
-          <OverlayName title="Loading the photograph" />
+          <OverlayName title="Loading the artwork" />
           <PhotoDetailSkeleton />
         </>
       }
@@ -125,7 +125,7 @@ const OverlayName = ({ title }: { title: string }) => (
   <>
     <DialogTitle className="sr-only">{title}</DialogTitle>
     <DialogDescription className="sr-only">
-      The full image, its credit, and related photographs.
+      The full artwork, its credit, and related works.
     </DialogDescription>
   </>
 );

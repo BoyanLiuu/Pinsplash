@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { FIXTURE_PINS } from "@/lib/fixtures/pins";
+
 import {
   VIEWED_KEY,
   gotoWall,
@@ -29,6 +31,15 @@ import {
  */
 
 const WIDTH = 1200;
+
+/**
+ * Two real ids from the fixture, rather than two written out by hand.
+ *
+ * The hand-written pair were Unsplash ids and died with the pivot to museum-only
+ * — three tests timed out waiting for a photograph that is not in the library.
+ * Taking them from `FIXTURE_PINS` means the next re-seed cannot break them.
+ */
+const [FIRST_PIN, SECOND_PIN] = FIXTURE_PINS.map((row) => row.id);
 
 /**
  * Wait until the view has actually been written to this device.
@@ -71,26 +82,24 @@ test("opening a photo records it, once", async ({ page }) => {
   await page.goto("/history");
   await waitForWall(page);
   await expect(page.locator(`[data-pin-id="${pinId}"]`)).toHaveCount(1);
-  await expect(page.getByText("1 photo")).toBeVisible();
+  await expect(page.getByText("1 artwork")).toBeVisible();
 });
 
 test("a photo opened by its own URL counts too", async ({ page }) => {
   // The reason recording lives in the detail view and not in the tile's click
   // handler: a shared link, a new tab and the related wall all have no tile.
   await page.setViewportSize({ width: WIDTH, height: 900 });
-  await openPhotoPage(page, "unsplash:fVqKjePcClo");
-  await waitForViewed(page, "unsplash:fVqKjePcClo");
+  await openPhotoPage(page, FIRST_PIN);
+  await waitForViewed(page, FIRST_PIN);
 
   await page.goto("/history");
   await waitForWall(page);
-  await expect(
-    page.locator('[data-pin-id="unsplash:fVqKjePcClo"]'),
-  ).toHaveCount(1);
+  await expect(page.locator(`[data-pin-id="${FIRST_PIN}"]`)).toHaveCount(1);
 });
 
 test("the newest view comes first", async ({ page }) => {
   await page.setViewportSize({ width: WIDTH, height: 900 });
-  for (const id of ["unsplash:fVqKjePcClo", "unsplash:ZCtQxBVodLU"]) {
+  for (const id of [FIRST_PIN, SECOND_PIN]) {
     await openPhotoPage(page, id);
     // Awaited per photo, or the order this test is about is the order the two
     // writes happened to land in.
@@ -101,16 +110,17 @@ test("the newest view comes first", async ({ page }) => {
   await waitForWall(page);
   // `aria-posinset` is 1-based over the feed, so the second photo opened is the
   // first tile here.
-  await expect(
-    page.locator('[data-pin-id="unsplash:ZCtQxBVodLU"]'),
-  ).toHaveAttribute("aria-posinset", "1");
+  await expect(page.locator(`[data-pin-id="${SECOND_PIN}"]`)).toHaveAttribute(
+    "aria-posinset",
+    "1",
+  );
 });
 
 test("Clear empties it, and the clear persists", async ({ page }) => {
   // Seeded: the tests above already prove that opening a photograph records
   // it, and this one is about Clear. Arranging the precondition through the
   // feed and an overlay cost a full feed load for one stored id.
-  await seedDeviceList(page, VIEWED_KEY, ["unsplash:fVqKjePcClo"]);
+  await seedDeviceList(page, VIEWED_KEY, [FIRST_PIN]);
 
   await page.setViewportSize({ width: WIDTH, height: 900 });
   await page.goto("/history");

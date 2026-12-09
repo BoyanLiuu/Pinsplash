@@ -59,15 +59,17 @@ describe("a cursor replayed under different filters", () => {
 
   it("is rejected when the kind changes", () => {
     const cursor = encodeCursor({ kind: "home" }, 7, "unsplash:abc");
-    expect(decodeCursor({ kind: "topic", topic: "forest" }, cursor)).toEqual({
+    expect(
+      decodeCursor({ kind: "topic", topic: "landscapes" }, cursor),
+    ).toEqual({
       ok: false,
       reason: "filters",
     });
   });
 
   it("is rejected when the topic changes", () => {
-    const cursor = encodeCursor({ kind: "topic", topic: "forest" }, 7, "x");
-    expect(decodeCursor({ kind: "topic", topic: "night" }, cursor)).toEqual({
+    const cursor = encodeCursor({ kind: "topic", topic: "landscapes" }, 7, "x");
+    expect(decodeCursor({ kind: "topic", topic: "religion" }, cursor)).toEqual({
       ok: false,
       reason: "filters",
     });

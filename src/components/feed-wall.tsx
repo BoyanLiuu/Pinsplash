@@ -116,7 +116,7 @@ const FeedWallInner = ({ query, firstPage, label }: FeedWallProps) => {
    * **Which feeds an upload belongs to is `belongsInFeed`'s question**, and the
    * first version never asked it: every upload went to the front of *every*
    * wall, so an Ocean upload topped `/topic/architecture` and a search returned
-   * it above a server-counted "40 photos". The form collects a topic and tells
+   * it above a server-counted "40 artworks". The form collects a topic and tells
    * the reader it decides the feed tab, so this is the code that has to mean it.
    *
    * `null` until the browser has been asked, which on the server is always.
@@ -283,7 +283,7 @@ const FeedContinuation = ({
    * too strong and produced a permanent dead end: if the document fits the
    * viewport, no scroll event can ever fire, so the gate never opens. Measured
    * on the production build at 1440×2600, 1500×3200 and 1920×3400 — 40 of 207
-   * photographs, forever, with neither an end marker nor a spinner to say so.
+   * artworks, forever, with neither an end marker nor a spinner to say so.
    *
    * A zero margin keeps what the gate was for. The reason it exists: 1.5
    * viewports of lead is more than a 40-pin first page leaves below the fold at

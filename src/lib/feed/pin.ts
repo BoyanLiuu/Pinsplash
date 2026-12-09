@@ -160,7 +160,7 @@ export type PhotoRow = {
   tags: readonly string[];
   /** Unsplash rows only, and null until M10 collects it. See `Attribution`. */
   downloadTriggerUrl?: string | null;
-  /** Unique. The fixed order of the Editorial and topic feeds. */
+  /** Unique. The fixed order of the All and topic feeds. */
   feedRank: number;
 };
 

@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { FIXTURE_PINS } from "@/lib/fixtures/pins";
+
 import { gotoWall, openOverlay, openWall, waitForWall } from "./helpers/wall";
 
 /**
@@ -94,7 +96,7 @@ test("stepping to the next photo keeps the same dialog, not a new one", async ({
   await openOverlay(page);
 
   const panel = page.getByRole("dialog");
-  const next = panel.getByRole("button", { name: /^Next photo/ });
+  const next = panel.getByRole("button", { name: /^Next artwork/ });
   await expect(next).toBeVisible();
 
   // Stamped on the live node, so "the same dialog" is a fact about this element
@@ -114,7 +116,7 @@ test("stepping to the next photo keeps the same dialog, not a new one", async ({
 
   // And again, because the leak grew per step: one step could look fine while
   // the third left three panels behind.
-  await panel.getByRole("button", { name: /^Next photo/ }).click();
+  await panel.getByRole("button", { name: /^Next artwork/ }).click();
   await expect(
     page.locator('[role="dialog"][data-step-probe="same"]'),
   ).toBeVisible();
@@ -135,7 +137,7 @@ test("a cold load of a photo URL has no overlay over the page", async ({
    * one `goto` on a page the suite already loads, and the alternative is
    * finding out from a shared link.
    */
-  await page.goto("/photo/unsplash:fVqKjePcClo");
+  await page.goto(`/photo/${FIXTURE_PINS[0].id}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator('[role="dialog"]')).toHaveCount(0);
   await expect(page.locator(".photo-nav")).toHaveCount(0);

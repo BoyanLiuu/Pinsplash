@@ -57,11 +57,13 @@ describe("paging the home feed", () => {
     // cursor to nothing — and the feed never reports its end, so the loading row
     // stays on screen forever.
     const topicTotal = FIXTURE_PINS.filter((row) =>
-      row.tags.includes("night"),
+      row.tags.includes("religion"),
     ).length;
     expect(topicTotal).toBeLessThanOrEqual(50);
 
-    const response = await call(`?kind=topic&topic=night&size=${topicTotal}`);
+    const response = await call(
+      `?kind=topic&topic=religion&size=${topicTotal}`,
+    );
     const body = feedPageResponseSchema.parse(await response.json());
     expect(body.pins).toHaveLength(topicTotal);
     expect(body.pagination.nextCursor).toBeNull();
@@ -70,8 +72,10 @@ describe("paging the home feed", () => {
 
 describe("paging a topic feed", () => {
   it("returns every pin of that topic and nothing else", async () => {
-    const expected = FIXTURE_PINS.filter((row) => row.tags.includes("night"));
-    const { ids } = await pageThrough("?kind=topic&topic=night", 4);
+    const expected = FIXTURE_PINS.filter((row) =>
+      row.tags.includes("religion"),
+    );
+    const { ids } = await pageThrough("?kind=topic&topic=religion", 4);
     expect(new Set(ids)).toEqual(new Set(expected.map((row) => row.id)));
   });
 });
@@ -123,10 +127,10 @@ describe("a filter that does not belong to the kind of feed asked for", () => {
   it.each([
     ["?kind=home&orientation=portrait", "orientation"],
     ["?kind=home&q=sea", "q"],
-    ["?kind=home&topic=night", "topic"],
-    ["?kind=topic&topic=night&color=blue", "color"],
-    ["?kind=topic&topic=night&q=sea", "q"],
-    ["?kind=search&q=sea&topic=night", "topic"],
+    ["?kind=home&topic=religion", "topic"],
+    ["?kind=topic&topic=religion&color=blue", "color"],
+    ["?kind=topic&topic=religion&q=sea", "q"],
+    ["?kind=search&q=sea&topic=religion", "topic"],
     ["?kind=search&q=sea&relatedTo=unsplash:abc", "relatedTo"],
     [
       "?kind=related&relatedTo=unsplash:abc&orientation=portrait",
@@ -145,7 +149,7 @@ describe("search", () => {
     /**
      * **Tags are in the haystack now, and this comment used to argue they must
      * not be** (reversed 8 December 2026). The old reasoning: scoring tags
-     * returns every pin of the "Fog & forest" tab for `?q=forest`, including
+     * returns every pin of the "Landscapes" tab for `?q=woman`, including
      * ones whose title, alt text and creator never say it — "a result whose
      * match the reader cannot see anywhere on the tile".
      *
@@ -158,7 +162,7 @@ describe("search", () => {
      * dead by construction, the first is the honest one — and it is what the
      * reference does.
      */
-    const response = await call("?kind=search&q=forest&size=50");
+    const response = await call("?kind=search&q=woman&size=50");
     const body = feedPageResponseSchema.parse(await response.json());
     expect(body.pins.length).toBeGreaterThan(0);
     for (const pin of body.pins) {
@@ -170,7 +174,7 @@ describe("search", () => {
       ]
         .join(" ")
         .toLowerCase();
-      expect(haystack, pin.id).toContain("forest");
+      expect(haystack, pin.id).toContain("woman");
     }
   });
 
@@ -189,17 +193,17 @@ describe("search", () => {
      * weak `A` there too. Asserting the pair is asserting what both
      * implementations actually guarantee.
      */
-    const response = await call("?kind=search&q=forest&size=50");
+    const response = await call("?kind=search&q=woman&size=50");
     const body = feedPageResponseSchema.parse(await response.json());
 
     const matches = (text: string | null | undefined) =>
-      (text ?? "").toLowerCase().includes("forest");
+      (text ?? "").toLowerCase().includes("woman");
 
     const firstTitleMatch = body.pins.findIndex((pin) => matches(pin.title));
     const firstAltOnly = body.pins.findIndex(
       (pin) =>
         !matches(pin.title) &&
-        !pin.tags.some((tag) => tag.includes("forest")) &&
+        !pin.tags.some((tag) => tag.includes("woman")) &&
         matches(pin.altText),
     );
     expect(firstTitleMatch).toBeGreaterThanOrEqual(0);
@@ -210,7 +214,7 @@ describe("search", () => {
 
   it("applies the orientation filter", async () => {
     const response = await call(
-      "?kind=search&q=forest&orientation=portrait&size=50",
+      "?kind=search&q=woman&orientation=portrait&size=50",
     );
     const body = feedPageResponseSchema.parse(await response.json());
     for (const pin of body.pins) expect(pin.orientation).toBe("portrait");
@@ -226,7 +230,7 @@ describe("search", () => {
 
 describe("related images", () => {
   it("never include the pin itself, and put its own topic first", async () => {
-    const subject = FIXTURE_PINS.find((row) => row.tags.includes("night"))!;
+    const subject = FIXTURE_PINS.find((row) => row.tags.includes("religion"))!;
     const response = await call(
       `?kind=related&relatedTo=${encodeURIComponent(subject.id)}&size=20`,
     );
