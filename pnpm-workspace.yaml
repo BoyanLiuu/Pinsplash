@@ -9,6 +9,13 @@
 # `sharp` arrives at M12 for the publish script only, which runs on a developer's
 # machine; the deployed app never imports it, so it is left unbuilt here.
 allowBuilds:
+  # Prisma fetches its engine binaries in a postinstall (M9). `prisma generate`
+  # works without them, but the CLI needs them for `migrate`, and a deploy that
+  # cannot migrate is worse than a slower cold install. Same decision as the
+  # workspace's other Supabase apps.
+  prisma: true
+  "@prisma/client": true
+  "@prisma/engines": true
   sharp: false
   unrs-resolver: false
   esbuild: true

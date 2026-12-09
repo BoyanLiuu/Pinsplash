@@ -1,0 +1,223 @@
+// ARCHITECTURE Appendix D, as Prisma sees it.
+//
+// READ THIS FIRST: a good deal of Appendix D is NOT in this file, because the
+// schema DSL cannot say it. The source `CHECK`, the four GIN and composite
+// indexes, the `search_tsv` trigger and its four weight bands, the
+// `text_pattern_ops` index on `tags(name)` and `ENABLE ROW LEVEL SECURITY` all
+// live in `migrations/*/migration.sql` as hand-written SQL. Declaring the
+// indexes here instead would produce plain B-trees — objects that pass every
+// test and are wrong in the way that costs, because a containment query on an
+// array needs GIN and would simply never use them.
+//
+// `prisma db push` is therefore never safe on this schema: it diffs this file
+// against the database and would drop everything in the paragraph above.
+// Migrations only — write the SQL by hand, check it with `pnpm db:diff`, apply
+// with `pnpm db:migrate`.
+//
+// `prisma migrate dev` is never run here either, with or without
+// `--create-only`. It wants a shadow database it can create and drop, which
+// Supabase does not grant (P3014), and its drift path offers to RESET — on a
+// project shared with cadence, paste, tiny-url, hacker_news_clone and livepoll,
+// that prompt is one keystroke from everyone else's data.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+
+  // No `url` here. Prisma 7 rejects it as a hard validation error and removed
+  // `directUrl` outright, so the migrate URL lives in `prisma.config.ts` and
+  // the runtime URL goes to the PrismaPg driver adapter
+  // (`src/lib/db/client.ts`).
+  //
+  // ONE SHARED SUPABASE PROJECT, ONE SCHEMA PER APP. Pinsplash owns `pinsplash`
+  // and touches nothing in `cadence`, `paste`, `tiny_url`, `hacker_news_clone`,
+  // `livepoll` or `public`. The schema is the isolation boundary, which is why
+  // a `tags` table here could share a name with another app's and neither would
+  // know.
+  schemas = ["pinsplash"]
+}
+
+/// One image in the library — both sources in one table (Appendix D.1).
+///
+/// Variants have no table: their keys follow from `cdnKey` and the fixed widths
+/// (`lib/images/*`), so there is nothing to store that is not derivable.
+model Photo {
+  id String @id
+
+  /// `unsplash`, `aic` or `upload`. A `CHECK` in the migration ties this to the
+  /// columns that must and must not be set, so an `aic` row cannot carry an
+  /// Unsplash hotlink base.
+  ///
+  /// **Nothing above the service layer may read this** (Appendix A.1): a tile
+  /// learns where its image came from only through its attribution, and
+  /// `feed-service.ts` is where that translation happens.
+  source String
+
+  /// Native pixels, NOT NULL — N1 as a constraint rather than a convention. The
+  /// layout divides by these to reserve a tile's space before the image loads,
+  /// so a row that cannot be laid out must not be able to exist.
+  width  Int
+  height Int
+
+  /// The colour painted under the image while it loads, NOT NULL for the same
+  /// reason as the dimensions.
+  dominantColor String @map("dominant_color")
+
+  /// NOT NULL, and the title when the source has none: `altTextFor` falls back
+  /// so that no tile is ever announced as just "link".
+  altText String  @map("alt_text")
+  title   String?
+
+  creatorName String? @map("creator_name")
+  creatorUrl  String? @map("creator_url")
+  sourceUrl   String  @map("source_url")
+
+  /// Unsplash only — the hotlink base the `srcset` is built from.
+  unsplashBaseUrl String? @map("unsplash_base_url")
+
+  /// The museum's IIIF identifier, artworks only.
+  aicImageId String? @map("aic_image_id")
+
+  /// Set once every variant exists in R2 (M12). Null sends an artwork to the
+  /// IIIF server instead, so a half-finished publish never shows a broken tile.
+  cdnKey String? @map("cdn_key")
+
+  orientation String
+  colorBucket String @map("color_bucket")
+
+  /// Every tag, including the topic slugs the image was found under.
+  ///
+  /// **This replaced a single `topic` column** (Boyan, 8 December 2026). A topic
+  /// *is* a tag: the nine in `src/lib/feed/topics.ts` stay in code as labels and
+  /// seed queries — a curated view over the tag space — while the database holds
+  /// a flat array and a topic tab is `WHERE tags @> ARRAY['coast']`. Normalised
+  /// on write: lowercased, trimmed, whitespace collapsed, capped at ten
+  /// (`lib/uploads/tags.ts`).
+  tags String[]
+
+  /// A unique integer assigned at ingest from a hash of the id, which mixes the
+  /// sources and gives the Editorial and topic feeds a fixed keyset order.
+  feedRank Int @unique @map("feed_rank")
+
+  /// Maintained by a trigger, in four weight bands: title A, tags B, creator C,
+  /// alt text D. `Unsupported` because Prisma has no `tsvector` type — it is
+  /// never read or written through the client, only matched against in raw SQL.
+  searchTsv Unsupported("tsvector")? @map("search_tsv")
+
+  /// Activity *here*, not the source's own figures (Appendix D.1). Both start at
+  /// zero; M10b increments them.
+  views     Int @default(0)
+  downloads Int @default(0)
+
+  /// Unsplash's `links.download_location`, which their terms require us to call
+  /// on every download of one of their photographs. Null for artworks and
+  /// uploads, which owe nobody a notification — `feed-service.ts` turns the
+  /// pair of facts into the `download` capability a component may read.
+  downloadTriggerUrl String? @map("download_trigger_url")
+
+  /// EXIF, all nullable because **absence is the common case**: a PNG carries
+  /// none at all, so every screenshot has none, and chat apps strip it from real
+  /// photographs. `camera` is the source's ready-made display string rather than
+  /// make and model to join.
+  ///
+  /// No coordinates column: §4's rule is extract, then strip, with GPS opt-in
+  /// only — and opting in writes the text `location`, not a point.
+  camera   String?
+  lens     String?
+  exposure String?
+  aperture String?
+  iso      Int?
+  location String?
+
+  /// Null for the two ingested sources, set for an upload.
+  ///
+  /// **There is deliberately no `status` or `visibility` column** (Boyan,
+  /// 8 December 2026): every upload is public, any signed-in account may upload,
+  /// and taking something down means deleting the row and its objects. So no
+  /// read path carries a visibility predicate and the keyset index is unchanged.
+  ownerId String? @map("owner_id")
+
+  ingestedAt DateTime @default(now()) @map("ingested_at") @db.Timestamptz(6)
+
+  boardItems BoardItem[]
+  likes      Like[]
+
+  @@map("photos")
+  @@schema("pinsplash")
+}
+
+/// The tag vocabulary, for the upload form's typeahead (Appendix D.1a).
+///
+/// **A deliberate denormalisation, and the typeahead is what earns it.**
+/// `photos.tags` answers "which images have this tag"; this answers "which tags
+/// start with `co`, commonest first", which is a different question — and the
+/// alternative is `SELECT DISTINCT unnest(tags)` on every keystroke, a full scan
+/// for ever. Both are written by the same path, so they cannot drift.
+model Tag {
+  name String @id
+
+  /// `/api/tags` only offers a tag once `uses >= 2`. Under public-by-default
+  /// uploads that rule is what stops the first person's typo becoming a
+  /// suggestion offered to everyone for ever; the seeded library bootstraps the
+  /// vocabulary.
+  uses Int @default(0)
+
+  @@map("tags")
+  @@schema("pinsplash")
+}
+
+/// A reader's collection (M10a).
+///
+/// Boards stopped being device-local on 8 December: they are account-owned now,
+/// which is what the sign-in gate is for.
+model Board {
+  id          String      @id
+  ownerId     String      @map("owner_id")
+  name        String
+  description String?
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items       BoardItem[]
+
+  @@index([ownerId, updatedAt(sort: Desc)])
+  @@map("boards")
+  @@schema("pinsplash")
+}
+
+/// One image on one board, at a position the reader owns.
+///
+/// **`position` is what M8b's `pinIds` array was.** The reorder's arithmetic
+/// moves into SQL and keeps its invariant: a unique `(board_id, position)`,
+/// declared in the migration as DEFERRABLE so a reorder can shuffle several rows
+/// inside one transaction without tripping it mid-statement.
+model BoardItem {
+  boardId  String   @map("board_id")
+  photoId  String   @map("photo_id")
+  position Int
+  addedAt  DateTime @default(now()) @map("added_at") @db.Timestamptz(6)
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@id([boardId, photoId])
+  @@map("board_items")
+  @@schema("pinsplash")
+}
+
+/// A like, by account and photograph (M10a).
+model Like {
+  ownerId   String   @map("owner_id")
+  photoId   String   @map("photo_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@id([ownerId, photoId])
+  @@index([ownerId, createdAt(sort: Desc)])
+  @@map("likes")
+  @@schema("pinsplash")
+}
