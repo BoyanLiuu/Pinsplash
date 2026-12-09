@@ -23,6 +23,8 @@
     "db:ingest": "tsx scripts/ingest-aic.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.12.4",
+    "@clerk/ui": "^1.47.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "7.10.1",
     "@tanstack/react-query": "^5.108.5",

@@ -1,6 +1,15 @@
 "use client";
 
-import { MAX_PIN_ID_LENGTH } from "@/lib/feed/pin";
+import { isStoredId } from "@/lib/feed/pin";
+
+/**
+ * **`isStoredId` moved to `lib/feed/pin.ts`** and is re-exported here, because a
+ * review found `collections/board.ts` — a module whose whole purpose is to be
+ * free of this client-only store — importing it from here and so pulling a
+ * `"use client"` reference into the server graph. It is a pure guard about a pin
+ * id and belongs beside `MAX_PIN_ID_LENGTH`, which it uses.
+ */
+export { isStoredId };
 import { useSyncExternalStore } from "react";
 
 /**
@@ -183,16 +192,6 @@ export const createDeviceStore = <T>({
     },
   };
 };
-
-/**
- * A pin id as stored: a non-empty string, short enough not to be someone else's
- * data. The bound is `MAX_PIN_ID_LENGTH`, which `lib/feed/pin.ts` owns and the
- * counts endpoint reads too.
- */
-export const isStoredId = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= MAX_PIN_ID_LENGTH;
 
 /**
  * A device store's read side.

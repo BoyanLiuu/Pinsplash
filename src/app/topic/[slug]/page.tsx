@@ -41,6 +41,12 @@ export default async function TopicPage({
 }: PageProps<"/topic/[slug]">) {
   "use cache";
   cacheLife("hours");
+  /**
+   * **Nothing inside this boundary may read the request** beyond `params`, and
+   * that includes `AppShell` — so per-reader chrome cannot go in the header on
+   * this route. `src/app/page.tsx` carries the full note, including what moving
+   * the boundary down around the feed would cost.
+   */
 
   const { slug } = await params;
   if (!isTopic(slug)) notFound();

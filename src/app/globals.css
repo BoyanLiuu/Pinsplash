@@ -934,3 +934,31 @@
   font-weight: 600;
   color: var(--muted-foreground);
 }
+
+/* Clerk's prebuilt sign-in and sign-up screens, in this project's palette and
+ * type rather than their own (M10a).
+ *
+ * **Below the banner, not at the top of the file**, which is where it first
+ * went — inside shadcn's generated block that `AGENTS.md` says not to edit. The
+ * reason given for the top was that Tailwind needs `@import` before any rule;
+ * measured, that is not true here. The built stylesheet is 70,574 bytes either
+ * way, so the rule wins.
+ *
+ * **Global rather than route-scoped, and the two are a genuine wash.** A review
+ * asked whether this should be scoped to `(clerk)/layout.tsx` the way the
+ * provider is, since the provider's point is keeping Clerk off the browsing
+ * routes. Both were built: the emitted stylesheet is byte-identical at 70,574,
+ * and scoping buys a 23-byte route chunk instead of nothing.
+ *
+ * **What it does cost, corrected:** an earlier version of this comment claimed
+ * the import "adds no rules to any page" because the shadcn preset already
+ * generated them. That was wrong, and a review measured it by emptying the
+ * upstream file — **+772 bytes raw, +91 gzipped**: `.shadow-sm`,
+ * `.ease-in-out`, two `data-[elevation=flush]` rules, `--ease-in-out`,
+ * `--tw-ease` and an `@property`. `.border` and `.bg-transparent` were indeed
+ * already there; `.shadow-sm` was not. About 480 of those bytes never fire even
+ * on `/sign-in` — nothing carries `ease-in-out`, and Clerk's card has no
+ * `data-elevation` — and all 772 are inert on every browsing page. Negligible
+ * either way, which is why the sentence is fixed rather than the import.
+ */
+@import "@clerk/ui/themes/shadcn.css";

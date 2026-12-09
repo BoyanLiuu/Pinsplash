@@ -74,7 +74,11 @@ test("the panel closes on Escape and on focus leaving it", async ({ page }) => {
   // blur also fires on the way *into* the panel, closing it before a click on a
   // suggestion can land.
   await expect(panel(page)).toBeVisible();
-  await page.getByRole("button", { name: "Log in" }).focus();
+  // Any focusable neighbour outside the panel will do; the header's own control
+  // is the nearest. It became a **link** at M10a, when sign-in arrived and
+  // `app-shell.tsx`'s handler-less `Log in` button became a link to `/sign-in`
+  // — hence the role here.
+  await page.getByRole("link", { name: "Log in" }).focus();
   await expect(panel(page)).toHaveCount(0);
 });
 

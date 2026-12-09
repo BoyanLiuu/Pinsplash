@@ -33,6 +33,29 @@ export default async function HomePage() {
   "use cache";
   cacheLife("hours");
 
+  /**
+   * **NOTHING INSIDE THIS BOUNDARY MAY READ THE REQUEST** — not `headers()`,
+   * `cookies()`, `params` or `auth()`. Next fails the *build* on it, not the
+   * request: *"`headers()` can't be read inside `use cache`"*. `<Suspense>`
+   * does not rescue it, which is the first thing anyone tries.
+   *
+   * That includes `AppShell`, which is inside this call. So **per-reader
+   * chrome cannot go in the header on this route** — a greeting, an avatar, a
+   * "saved" badge. M10a met this with the sign-in control and left it a plain
+   * link for everyone.
+   *
+   * It is the boundary's *placement*, not the architecture: `/search` and
+   * `/photo/[id]` render `AppShell` outside their request-dependent part and
+   * keep it prerendered, and this page could too by moving `'use cache'` down
+   * around the feed. What settles it is the cost of doing that, which is not
+   * §6.1's — one HTML correct for every screen survives, because the four
+   * column layouts are computed inside `Masonry`. The cost is §6.4's first
+   * table row: this route and the nine topic pages stop being one edge-served
+   * response for everyone, and `/` and `/topic/:slug*` have to enter
+   * `proxy.ts`'s matcher — the session-lookup-in-front-of-the-hot-path that
+   * file exists to avoid. Whoever wants the avatar owns that trade.
+   */
+
   const query = { kind: "home" } as const;
   const firstPage = await getFeedPage(query, null, FIRST_PAGE_SIZE);
 

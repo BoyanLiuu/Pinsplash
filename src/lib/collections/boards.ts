@@ -1,4 +1,20 @@
-import { createDeviceStore, isStoredId } from "@/lib/device/store";
+import {
+  COVER_SLOTS,
+  MAX_BOARD_DESCRIPTION,
+  MAX_BOARD_NAME,
+  isBoard,
+} from "@/lib/collections/board";
+import type { Board } from "@/lib/collections/board";
+import { createDeviceStore } from "@/lib/device/store";
+
+/**
+ * **The shape, its caps and `isBoard` live in `board.ts`** and are re-exported
+ * below, so every existing importer of this module keeps working. They had to
+ * move because this file instantiates a client-only store at module scope and
+ * the server now needs the caps; `board.ts` records what the build did about it.
+ */
+export type { Board };
+export { COVER_SLOTS, MAX_BOARD_DESCRIPTION, MAX_BOARD_NAME, isBoard };
 
 /**
  * Boards: named collections of images, in an order the reader owns
@@ -14,54 +30,6 @@ import { createDeviceStore, isStoredId } from "@/lib/device/store";
  * `identify` was added for: boards are objects, so `new Set(boards)` would
  * de-duplicate by reference and silently keep two boards with one id.
  */
-
-export type Board = {
-  id: string;
-  name: string;
-  /** Optional, and `""` rather than absent so the edit form has one shape. */
-  description: string;
-  /** The reader's order, newest-first on save and rearrangeable. */
-  pinIds: string[];
-  /** Epoch ms, for "Updated 2 days ago" (`ux-21`). */
-  updatedAt: number;
-};
-
-/**
- * How many images a board's cover shows.
- *
- * Here rather than beside the component that draws it, because the *fetching*
- * side needs it too — `use-board-covers.ts` asks for exactly this many ids per
- * board — and a hook under `src/lib` must not import a component.
- */
-export const COVER_SLOTS = 4;
-
-/** The longest name and description the forms will store (`ux-24` shows 160). */
-export const MAX_BOARD_NAME = 60;
-export const MAX_BOARD_DESCRIPTION = 160;
-
-/**
- * One stored board, validated field by field.
- *
- * The value is the reader's to edit and may have been written by an older
- * version, so a board missing its `pinIds` is dropped rather than repaired into
- * something that renders as a board with no images — `store.ts` makes the same
- * argument for ids.
- */
-export const isBoard = (value: unknown): value is Board => {
-  if (typeof value !== "object" || value === null) return false;
-  const board = value as Partial<Board>;
-  return (
-    typeof board.id === "string" &&
-    board.id.length > 0 &&
-    typeof board.name === "string" &&
-    board.name.length > 0 &&
-    typeof board.description === "string" &&
-    Array.isArray(board.pinIds) &&
-    board.pinIds.every(isStoredId) &&
-    typeof board.updatedAt === "number" &&
-    Number.isFinite(board.updatedAt)
-  );
-};
 
 const store = createDeviceStore<Board>({
   key: "pinsplash.boards.v1",

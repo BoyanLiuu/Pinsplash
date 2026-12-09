@@ -134,14 +134,27 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
          */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {/**
-           * **Log in has no handler yet, on purpose.** Sign-in arrives at M10a
-           * with the gate (`ux-16`, `ux-17`); until then this is the affordance
-           * in its final place so the header stops moving later. A `<button>`
-           * rather than a link, because there is no page to point it at — and a
-           * dead link would be the worse lie.
+           * **Sign-in, as a plain link, for everyone — it reads no session.**
+           * This shell renders inside the `'use cache'` boundary on `/` and
+           * `/topic/[slug]`, where nothing may read the request;
+           * `src/app/page.tsx` carries the note and what changing it would
+           * cost.
+           *
+           * The accepted consequence: a signed-in reader is invited to log in
+           * again while browsing, and clicking bounces them home. Nothing
+           * contradicts it today because no page shows an identity at all —
+           * `/boards` and `/likes` are still device-local (M8a, M8b). That
+           * changes when they move to the server in the rest of M10a, and this
+           * corner is worth revisiting with them.
+           *
+           * It was a handler-less `<button>` until M10a, and briefly a module
+           * of its own — inlined again because it is four lines of static JSX
+           * used once, beside an Upload control of the same shape, and a review
+           * called the asymmetry. It earns a file on the day it has a session
+           * to read.
            */}
-          <Button variant="ghost" className="text-muted-foreground">
-            Log in
+          <Button asChild variant="ghost" className="text-muted-foreground">
+            <Link href="/sign-in">Log in</Link>
           </Button>
           <Button asChild variant="outline">
             <Link href="/upload">
