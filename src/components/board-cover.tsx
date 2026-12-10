@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { COVER_SLOTS } from "@/lib/collections/boards";
+import { COVER_SLOTS } from "@/lib/collections/board";
 import type { Pin } from "@/lib/feed/pin";
 import { BOARD_COVER_SIZES, IMAGE_REQUEST_ATTRS } from "@/lib/images/sizes";
 import { imageAttrs } from "@/lib/images/srcset";

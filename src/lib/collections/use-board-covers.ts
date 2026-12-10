@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 
-import { COVER_SLOTS, type Board } from "@/lib/collections/boards";
+import { COVER_SLOTS, type Board } from "@/lib/collections/board";
 import type { Pin } from "@/lib/feed/pin";
 import { usePinsByIds } from "@/lib/feed/use-pins-by-ids";
 

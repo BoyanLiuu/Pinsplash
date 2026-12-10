@@ -22,15 +22,28 @@ import {
 
 const WIDTH = 1200;
 
-test("liking a tile does not navigate to the photo", async ({ page }) => {
+test("liking a tile opens the gate, and never the photo", async ({ page }) => {
+  /**
+   * **Signed out, which is every reader this suite has** (M10a). Likes moved
+   * onto the account, so a press cannot toggle a heart here — `ux-16`'s gate is
+   * the behaviour, and it carries the artwork's page in `redirect_url` so the
+   * reader comes back to where they pressed.
+   *
+   * What this still guards is the original property, and it is the one that
+   * mattered: the control is a sibling of the tile's stretched link, so a press
+   * must not open the photograph. `tile-image.tsx` records that exact bug for
+   * the Retry button. The destination simply changed from "nowhere" to
+   * "sign-in".
+   */
   await gotoWall(page, WIDTH);
   const { pinId } = await tileInView(page);
 
   await likeButton(page, pinId).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/sign-in\?redirect_url=/);
+  // Not the photograph, and not its overlay.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(likeButton(page, pinId)).toHaveAttribute("aria-pressed", "true");
+  await expect(page).not.toHaveURL(/\/photo\//);
 });
 
 test("both tile controls are reachable and operable by keyboard", async ({
@@ -63,8 +76,15 @@ test("both tile controls are reachable and operable by keyboard", async ({
 
   // Visible, because the tile has focus inside it — not only on hover.
   await expect(like).toBeVisible();
+
+  /**
+   * **Operable, which signed out means reaching the gate.** The heart used to
+   * toggle here; likes are account-owned from M10a, so Enter opens `ux-16`
+   * instead. The property under test is unchanged — the control responds to the
+   * keyboard, from the keyboard, with no pointer involved.
+   */
   await page.keyboard.press("Enter");
-  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/\/sign-in/);
 });
 
 test("the control names the image it belongs to", async ({ page }) => {
@@ -85,12 +105,17 @@ test("the control names the image it belongs to", async ({ page }) => {
   expect(label).toMatch(/^Like/);
   expect(label).toContain(alt!);
 
-  // **The name does not flip; `aria-pressed` carries the state.** Flipping both
-  // announces "Unlike …, toggle button, pressed" — the state twice, and the two
-  // halves contradicting each other.
-  await like.click();
+  /**
+   * **The name does not flip; `aria-pressed` carries the state.** Flipping both
+   * announces "Unlike …, toggle button, pressed" — the state twice, and the two
+   * halves contradicting each other.
+   *
+   * Asserted without pressing it, since M10a: a press signed out opens `ux-16`'s
+   * gate and navigates away, so there is nothing left to read the label off.
+   * The property is about the *name*, which never depended on the state.
+   */
+  await expect(like).toHaveAttribute("aria-pressed", "false");
   await expect(like).toHaveAttribute("aria-label", label!);
-  await expect(like).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Tab from the last mounted tile's link reaches that tile's own heart", async ({

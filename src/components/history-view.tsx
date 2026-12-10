@@ -3,6 +3,7 @@
 import { DeviceWall } from "@/components/device-wall";
 import { Button } from "@/components/ui/button";
 import { clearViewed, viewedStore } from "@/lib/collections/viewed";
+import { useDeviceList } from "@/lib/device/store";
 /**
  * The images this device has opened, most recent first (`impeccable/ux-28`).
  *
@@ -18,7 +19,12 @@ import { clearViewed, viewedStore } from "@/lib/collections/viewed";
  */
 export const HistoryView = () => (
   <DeviceWall
-    store={viewedStore}
+    // **Still the device's own list**, deliberately: history stays off the
+    // server (Boyan, 8 December) because `recordViewed` fires on every photo
+    // open, which would make it a write on a read path. `DeviceWall` takes the
+    // list rather than a store since M10a, so likes can come from an account
+    // and this can stay where it is.
+    live={useDeviceList(viewedStore)}
     label="Recently viewed artworks"
     empty={{
       title: "Nothing viewed yet",

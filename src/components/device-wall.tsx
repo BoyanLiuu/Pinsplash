@@ -6,7 +6,6 @@ import { FeedError, FeedLoading } from "@/components/feed-status";
 import { Masonry } from "@/components/masonry";
 import { RememberOpenedFrom } from "@/components/remember-opened-from";
 import { DeadEnd } from "@/components/text-panel";
-import { type ReadableDeviceStore, useDeviceList } from "@/lib/device/store";
 import { artworkCount } from "@/lib/format/counts";
 import { usePinsByIds } from "@/lib/feed/use-pins-by-ids";
 import { computeFirstPaint } from "@/lib/masonry/first-paint";
@@ -28,12 +27,22 @@ import { computeFirstPaint } from "@/lib/masonry/first-paint";
  */
 
 export const DeviceWall = ({
-  store,
+  live,
   label,
   empty,
   action,
 }: {
-  store: ReadableDeviceStore<string>;
+  /**
+   * The ids to show, or `null` while they are not known.
+   *
+   * **A list, not a store, since M10a.** It used to take the device store
+   * itself, which was right while both callers had one — and wrong the moment
+   * likes moved onto the account: `/likes` now gets its ids from a server query
+   * and `/history` still reads `localStorage`. The component never cared where
+   * they came from, only that the order must not reflow, so the prop became the
+   * thing it actually uses.
+   */
+  live: string[] | null;
   /** The list's accessible name. */
   label: string;
   /** What to say when there is nothing yet. */
@@ -41,19 +50,27 @@ export const DeviceWall = ({
   /** An optional control above the wall, e.g. Clear. */
   action?: React.ReactNode;
 }) => {
-  const live = useDeviceList(store);
-
   /**
    * The ids as of arrival.
    *
-   * A `useState` initialiser, which runs once on the first *client* render —
-   * before any effect, and so before anything can have written to the store. A
-   * ref assigned during render is what React's lint rejects, and an effect would
-   * already be a frame late.
+   * **Captured the first time `live` is known, which is a frame later than it
+   * used to be.** With a device store the list was readable synchronously in a
+   * `useState` initialiser; a server-backed one starts as `null` and arrives
+   * afterwards, so freezing the initial value would freeze `null` — and the
+   * fallback below would then follow `live` and reflow, which is the behaviour
+   * the whole paragraph after this exists to prevent.
+   *
+   * The effect runs once per non-null transition and never again, because it
+   * writes only while `arrived` is still null. The frame of delay costs nothing
+   * visible: the wall renders its loading state until the pins themselves
+   * arrive, which is strictly later.
    */
-  const [arrived] = useState<string[] | null>(() =>
-    typeof window === "undefined" ? null : store.snapshot(),
-  );
+  const [arrived, setArrived] = useState<string[] | null>(null);
+  // Set during render, not in an effect: React documents this for exactly the
+  // "remember the first value a prop had" case, and it re-renders before
+  // committing rather than cascading — which is what the lint rule about
+  // `setState` in an effect is there to stop.
+  if (arrived === null && live !== null) setArrived(live);
 
   /**
    * **Membership follows the store; the order is the one the reader arrived

@@ -1,6 +1,8 @@
 "use client";
 
 import { Check, Plus } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useId, useState } from "react";
 
 import { BoardCover } from "@/components/board-cover";
@@ -12,14 +14,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  MAX_BOARD_NAME,
-  addToBoard,
-  boardsStore,
-  createBoard,
-} from "@/lib/collections/boards";
+import { MAX_BOARD_NAME } from "@/lib/collections/board";
 import { useBoardCovers } from "@/lib/collections/use-board-covers";
-import { useDeviceList } from "@/lib/device/store";
+import { useBoardActions, useBoards } from "@/lib/collections/use-boards";
 import type { Pin } from "@/lib/feed/pin";
 import {
   BOARD_ROW_COVER_SIZES,
@@ -100,9 +97,46 @@ const BoardList = ({
   const [filter, setFilter] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const boards = useDeviceList(boardsStore);
+  const { boards, isLoading } = useBoards();
+  const { addToBoard, createBoard } = useBoardActions();
+  // Where to return to after signing in, for the gate below.
+  const here = usePathname();
 
-  const { coverFor } = useBoardCovers(boards);
+  const { coverFor } = useBoardCovers(boards ?? []);
+
+  /**
+   * **`ux-16`'s gate, in the popover.** A review found this panel showing a
+   * signed-out reader an empty board list with no explanation, and a Create
+   * form whose `401` was swallowed — the worst of the three possible answers,
+   * because it looks like the feature is broken rather than gated.
+   *
+   * Shown in place of the list rather than redirecting: the reader opened this
+   * to save *this* artwork, and `redirect_url` brings them back to it. The
+   * artwork's own thumbnail stays above, which is what `ux-16` draws.
+   */
+  if (boards === null && !isLoading) {
+    return (
+      <div className="save-board p-4">
+        <p className="text-sm font-medium">Sign in to save this artwork</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Boards are saved to your account, so your collections are there on
+          every device you use.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button asChild size="sm">
+            <Link href={`/sign-up?redirect_url=${encodeURIComponent(here)}`}>
+              Create a free account
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="ghost">
+            <Link href={`/sign-in?redirect_url=${encodeURIComponent(here)}`}>
+              Log in
+            </Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   const needle = filter.trim().toLowerCase();
   const shown = (boards ?? []).filter((board) =>

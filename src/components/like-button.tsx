@@ -1,9 +1,9 @@
 "use client";
 
 import { Heart } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
 
-import { likedStore, toggleLiked } from "@/lib/collections/liked";
+import { useLiked } from "@/lib/collections/use-liked";
 import { cn } from "@/lib/utils";
 
 /**
@@ -35,30 +35,50 @@ export const LikeButton = ({
   /** A visible label, where there is room for one. */
   children?: React.ReactNode;
 }) => {
-  const liked = useSyncExternalStore(
-    likedStore.subscribe,
-    likedStore.snapshot,
-    likedStore.serverSnapshot,
-  );
+  const { isLiked, toggleLiked, signedOut } = useLiked();
+  const router = useRouter();
+  const pathname = usePathname();
+  const liked = isLiked(pinId);
 
-  // `null` is the server's answer — it cannot know this device's list — so
-  // nothing is rendered until the store has been read. Rendering "not liked"
-  // first would flash an empty heart over an image the reader has liked.
-  if (liked === null) return null;
-
-  // `has`, not `liked.includes(pinId)`: forty mounted tiles each ask this, any
-  // toggle re-runs all forty, and likes are deliberately uncapped — so a scan is
-  // O(n) per tile on the app's core screen. The store keeps an index.
-  const isLiked = likedStore.has(pinId);
-
+  /**
+   * **The heart always renders**, unfilled until the list says otherwise.
+   *
+   * It returned `null` for "not known yet" until a review found two faults in
+   * one: the tile's whole hover layer vanished for anonymous readers, and the
+   * server and the hydrating client disagreed about it — a mismatch on every
+   * tile. `useLiked` carries the reasoning.
+   *
+   * The membership test is a `Set` built once per list there, not `includes`
+   * per tile: forty mounted tiles each ask this, and likes are uncapped.
+   */
   return (
     <button
       type="button"
       aria-label={`Like “${alt}”`}
-      aria-pressed={isLiked}
-      data-liked={isLiked ? "" : undefined}
+      aria-pressed={liked}
+      data-liked={liked ? "" : undefined}
       className={cn("tile-like", className)}
-      onClick={() => toggleLiked(pinId)}
+      onClick={() => {
+        /**
+         * **`ux-16`'s gate carries the intent.** A press with no account is not
+         * ignored and not an error: the reader is sent to sign in *from here*,
+         * and `redirect_url` brings them back to the artwork they were looking
+         * at — which is what the comp promises with "Your boards open right
+         * after you sign in". A gate that merely interrupts is a different,
+         * worse product.
+         *
+         * The like itself is not replayed on return. That is the honest limit
+         * of this step: the reader lands back where they were with the heart
+         * still unfilled, one press from what they wanted, rather than having
+         * an action performed for them minutes later on a page they may have
+         * forgotten.
+         */
+        if (signedOut) {
+          router.push(`/sign-in?redirect_url=${encodeURIComponent(pathname)}`);
+          return;
+        }
+        toggleLiked(pinId);
+      }}
     >
       <Heart aria-hidden className="size-4" />
       {children}

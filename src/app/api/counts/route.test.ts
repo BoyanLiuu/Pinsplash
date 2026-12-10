@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { MAX_PIN_ID_LENGTH } from "@/lib/feed/pin";
 import {
@@ -100,6 +100,22 @@ let tempRows = 0;
 
 describe.skipIf(!dbTestsEnabled)("a view or a download", () => {
   /**
+   * Sweep up anything an interrupted run left behind.
+   *
+   * These rows are only ever this file's — the id prefix says so — and a
+   * leftover one holds a `feed_rank` that the next run then collides with. The
+   * `finally` in `withTempPhoto` handles the ordinary path; this handles the
+   * process being killed, which is what a timed-out suite does.
+   */
+  beforeAll(async () => {
+    await withClient(async (client) => {
+      await client.query(
+        `DELETE FROM pinsplash.photos WHERE "id" LIKE 'aic:test-counts-%'`,
+      );
+    });
+  });
+
+  /**
    * **A row of its own, created and deleted, rather than a real artwork.**
    *
    * `lib/db`'s tests do their work inside a transaction they roll back, and
@@ -135,7 +151,18 @@ describe.skipIf(!dbTestsEnabled)("a view or a download", () => {
      */
     tempRows += 1;
     const id = `aic:test-counts-${process.pid}-${Date.now()}-${tempRows}`;
-    const row = validPhoto({ id, feed_rank: 900_000_000 + tempRows });
+    /**
+     * **A random rank, not a counter, because a crashed run leaves rows
+     * behind.** `900_000_000 + tempRows` was unique within a run and collided
+     * with the *previous* one: a test killed before its `finally` leaves its
+     * row, and the next run's first case asks for the same rank. The sweep in
+     * `beforeAll` handles the rows that are already there; this stops new ones
+     * colliding with anything that escapes it.
+     */
+    const row = validPhoto({
+      id,
+      feed_rank: 900_000_000 + Math.floor(Math.random() * 1_000_000),
+    });
 
     await withClient(async (client) => {
       const countsOf = async (wanted: string) => {

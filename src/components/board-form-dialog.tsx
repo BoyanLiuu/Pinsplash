@@ -13,10 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  MAX_BOARD_DESCRIPTION,
-  MAX_BOARD_NAME,
-} from "@/lib/collections/boards";
+import { MAX_BOARD_DESCRIPTION, MAX_BOARD_NAME } from "@/lib/collections/board";
 
 /**
  * Name and describe a board (`impeccable/ux-24`).

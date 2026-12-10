@@ -21,17 +21,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import type { Board } from "@/lib/collections/boards";
-import {
-  boardsStore,
-  deleteBoard,
-  editBoard,
-  removeFromBoard,
-  reorderBoard,
-  restoreToBoard,
-} from "@/lib/collections/boards";
+import type { Board } from "@/lib/collections/board";
+import { SignedOutPanel } from "@/components/signed-out-panel";
+import { useBoardActions, useBoards } from "@/lib/collections/use-boards";
 import { useReorder } from "@/lib/collections/use-reorder";
-import { useDeviceList } from "@/lib/device/store";
 import { artworkCount } from "@/lib/format/counts";
 import { usePinsByIds } from "@/lib/feed/use-pins-by-ids";
 import { relativeTime } from "@/lib/format/relative-time";
@@ -49,11 +42,26 @@ const UNDO_LIFETIME_MS = 12_000;
  * is open.
  */
 export const BoardView = ({ boardId }: { boardId: string }) => {
-  const boards = useDeviceList(boardsStore);
+  const { boards, isLoading } = useBoards();
 
-  // Not known yet — the device has not been read. Saying "no such board" here
-  // would flash a dead end at every reader on every load.
-  if (boards === null) return null;
+  /**
+   * Three states, as on the grid: loading, signed out, and a board that is
+   * genuinely not there.
+   *
+   * `null` while loading would flash a dead end at every reader on every load,
+   * which is why this guard existed when the list came from `localStorage`.
+   * `null` once loaded is M10a's new case — no account — and a *board link*
+   * opened without one is `ux-17`'s invitation rather than "no such board",
+   * because the board may well exist and simply not be visible yet.
+   */
+  if (boards === null) {
+    return isLoading ? null : (
+      <SignedOutPanel
+        title="Sign in to open this board"
+        body="Boards are saved to your account. Sign in and this link will open the board it points at."
+      />
+    );
+  }
 
   const board = boards.find((entry) => entry.id === boardId);
   if (board === undefined) return <MissingBoard />;
@@ -72,6 +80,8 @@ const MissingBoard = () => (
 );
 
 const BoardDetail = ({ board }: { board: Board }) => {
+  const { reorderBoard, removeFromBoard, addToBoard, editBoard } =
+    useBoardActions();
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -120,12 +130,17 @@ const BoardDetail = ({ board }: { board: Board }) => {
   /** The board's order, with a removed image still holding its place. */
   const displayIds = useMemo(() => {
     if (removed === null) return board.pinIds;
-    const at = Math.min(removed.at, board.pinIds.length);
-    return [
-      ...board.pinIds.slice(0, at),
-      removed.pinId,
-      ...board.pinIds.slice(at),
-    ];
+    /**
+     * **Without the filter, a refused removal shows the photograph twice.**
+     * The write is optimistic, so the id leaves `board.pinIds` at once and the
+     * undo offer re-inserts it below; if the server then refuses, the rollback
+     * puts it *back* into `board.pinIds` while the offer is still standing —
+     * two tiles and two identical React keys, for the twelve seconds the offer
+     * lives. A review found it.
+     */
+    const without = board.pinIds.filter((id) => id !== removed.pinId);
+    const at = Math.min(removed.at, without.length);
+    return [...without.slice(0, at), removed.pinId, ...without.slice(at)];
   }, [board.pinIds, removed]);
 
   const { query, resolve, pending } = usePinsByIds(displayIds);
@@ -144,7 +159,18 @@ const BoardDetail = ({ board }: { board: Board }) => {
 
   const undo = () => {
     if (removed === null) return;
-    restoreToBoard(board.id, removed.pinId, removed.at);
+    /**
+     * **`addToBoard` with a position is the undo** — saving and restoring turned
+     * out to be one operation, so there is no separate `restoreToBoard` any
+     * more (`collections-service.ts` has the argument).
+     *
+     * The position is the index *this view* had, not one the server returned.
+     * That is deliberate: `ux-23` promises the photograph goes back into its own
+     * slot on the screen the reader is looking at, and the server clamps a
+     * position the board no longer has — which is the case where the two could
+     * disagree.
+     */
+    addToBoard(board.id, removed.pinId, removed.at);
     setRemoved(null);
   };
 
@@ -185,7 +211,7 @@ const BoardDetail = ({ board }: { board: Board }) => {
                 explains it to whoever follows a copied link, which is too late
                 for the person who sent it — a review pointed out that this URL
                 looks shareable and is not. */}
-            On this device only
+            Saved to your account
           </p>
         </div>
         <Button variant="outline" onClick={() => setEditing(true)}>
@@ -388,6 +414,7 @@ const DeleteBoardDialog = ({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) => {
+  const { deleteBoard } = useBoardActions();
   const count = board.pinIds.length;
 
   return (

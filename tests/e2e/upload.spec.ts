@@ -84,31 +84,28 @@ test("the image itself decodes, at the size the file really is", async ({
   expect(decoded.heightAttr).toBe("400");
 });
 
-test("an upload can be liked and saved like any other image", async ({
+test("an upload carries the same controls as any other image", async ({
   page,
 }) => {
-  // The claim of the milestone in one test: the controls M8a and M8b built work
-  // on it with no knowledge that it is an upload.
+  /**
+   * The claim of M8c in one test: the controls M8a and M8b built appear on an
+   * upload with no knowledge that it is one.
+   *
+   * **It no longer presses them.** Likes and boards moved onto an account at
+   * M10a, so signed out a press opens `ux-16`'s gate and navigates away — which
+   * `tile-actions.spec.ts` covers once, for every tile, rather than again here.
+   * What is specific to an upload is that the controls are *present and named*
+   * on an image the server has never heard of, so that is what this asserts.
+   */
   await upload(page);
   const tile = firstTile(page);
-  const pinId = await tile.getAttribute("data-pin-id");
 
-  await tile.locator(".tile-like").click();
-  await expect(tile.locator(".tile-like")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-
-  await page.goto("/likes");
-  await waitForLikesOrEmpty(page);
-  // **It is not on `/likes`**, and that is correct rather than a gap: that page
-  // asks the server for its ids, and the server has never heard of this one.
-  // Asserted so the limit is a decision on record instead of a surprise.
-  await expect(page.locator(`[data-pin-id="${pinId}"]`)).toHaveCount(0);
+  const like = tile.locator(".tile-like");
+  await expect(like).toBeVisible();
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect(tile.locator(".tile-save")).toBeVisible();
+  await expect(tile.locator(".tile-download")).toBeVisible();
 });
-
-const waitForLikesOrEmpty = (page: Page) =>
-  page.locator('[data-wall="feed"], [data-feed-error], h2').first().waitFor();
 
 test("a reload forgets it, which is the deal the page states", async ({
   page,

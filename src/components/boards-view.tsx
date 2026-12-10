@@ -7,13 +7,13 @@ import { useState } from "react";
 import { BoardCover } from "@/components/board-cover";
 import { BoardFormDialog } from "@/components/board-form-dialog";
 import { FeedError } from "@/components/feed-status";
+import { SignedOutPanel } from "@/components/signed-out-panel";
 import { DeadEnd } from "@/components/text-panel";
 import { Button } from "@/components/ui/button";
-import type { Board } from "@/lib/collections/boards";
+import type { Board } from "@/lib/collections/board";
 import type { Pin } from "@/lib/feed/pin";
-import { boardsStore, createBoard } from "@/lib/collections/boards";
+import { useBoardActions, useBoards } from "@/lib/collections/use-boards";
 import { useBoardCovers } from "@/lib/collections/use-board-covers";
-import { useDeviceList } from "@/lib/device/store";
 import {
   boardCount,
   artworkCount,
@@ -31,7 +31,8 @@ import { BOARD_CARD_MAX, BOARD_CARD_MIN } from "@/lib/images/sizes";
  * forty boards makes four requests rather than forty.
  */
 export const BoardsView = () => {
-  const boards = useDeviceList(boardsStore);
+  const { boards, isLoading } = useBoards();
+  const { createBoard } = useBoardActions();
 
   const [creating, setCreating] = useState(false);
 
@@ -41,11 +42,27 @@ export const BoardsView = () => {
    * One request set for every board on screen, keyed on the *set* of ids rather
    * than their order — see `use-board-covers.ts` for both reasons.
    */
-  const { coverFor, isError, refetch } = useBoardCovers(boards);
+  const { coverFor, isError, refetch } = useBoardCovers(boards ?? []);
 
-  // Not known yet: the device has not been read. Rendering the empty state here
-  // would show "No boards yet" to a reader who has six.
-  if (boards === null) return null;
+  /**
+   * Three states where there used to be two, and they must not be confused.
+   *
+   * `null` **while loading** is "not known yet" — rendering the empty state
+   * would show "No boards yet" to a reader who has six, which was already the
+   * reason for this guard when the list came from `localStorage`.
+   *
+   * `null` **once loaded** is new at M10a: there is no account. That is
+   * `ux-17`'s invitation, not an empty grid and not an error — on a library
+   * anyone may browse, having no account is the common case.
+   */
+  if (boards === null) {
+    return isLoading ? null : (
+      <SignedOutPanel
+        title="Sign in to make boards"
+        body="Boards are saved to your account, so the collections you arrange are there on every device you use."
+      />
+    );
+  }
 
   const saved = boards.reduce((total, board) => total + board.pinIds.length, 0);
 

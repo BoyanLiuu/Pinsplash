@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   addToBoard,
@@ -11,7 +11,8 @@ import {
   reorderBoard,
   toggleLiked,
 } from "@/lib/server/collections-service";
-import { dbTestsEnabled, withClient } from "@/lib/db/testing";
+import { db } from "@/lib/db/client";
+import { dbTestsEnabled } from "@/lib/db/testing";
 
 /**
  * Boards and likes against Postgres (M10a).
@@ -35,6 +36,24 @@ import { dbTestsEnabled, withClient } from "@/lib/db/testing";
  * pooler allows 15 connections for the whole shared Supabase project.
  */
 
+/**
+ * **A generous timeout, because every operation here is a real round trip.**
+ *
+ * Measured against the Supabase session pooler: a single `addToBoard` is about
+ * 950 ms, so a test that arranges a board of four and then changes it is over
+ * five seconds before it asserts anything — and vitest's default test timeout
+ * is exactly five. The failures looked like deadlocks (five identical 5002 ms
+ * timeouts, and a cleanup hook blocking behind them) and were nothing of the
+ * kind; a probe script ran the same sequence end to end in 6.1 s.
+ *
+ * The round-trip count is worth knowing on its own: each mutation is now a
+ * `FOR UPDATE` plus three or four statements inside one transaction. That is
+ * correct — it is what makes concurrent writes safe — and it is also why these
+ * tests are the slowest in the suite, which is the trade for them being the only
+ * place the SQL arithmetic is exercised at all.
+ */
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
 /** Two accounts, so every read can be checked for leaking across them. */
 const ALICE = "user_test_alice";
 const BOB = "user_test_bob";
@@ -44,17 +63,30 @@ let pins: string[] = [];
 
 const boardId = (suffix: string) => `board_test_${process.pid}_${suffix}`;
 
+/**
+ * **Everything here goes through the app's own pooled client**, not a second raw
+ * `pg` connection.
+ *
+ * The first version used `withClient` for the setup and the position checks,
+ * which opened its own connection beside Prisma's pool of three — and once the
+ * service took a `FOR UPDATE` on the board row, those transactions held their
+ * connections long enough that the extra one starved the rest: every test after
+ * the first timed out at Prisma's 5 s transaction limit, and `clean()`'s DELETE
+ * blocked for ten. The service itself was fine; a probe script ran the same
+ * sequence through cleanly.
+ *
+ * One pool is also the honest shape for these tests: they are about what the
+ * service does, and the service has exactly one way to reach the database.
+ */
 beforeAll(async () => {
   if (!dbTestsEnabled) return;
-  pins = await withClient(async (client) => {
-    const { rows } = await client.query<{ id: string }>(
-      `SELECT "id" FROM pinsplash.photos ORDER BY "feed_rank" LIMIT 5`,
-    );
-    if (rows.length < 5) {
-      throw new Error("the library is too small; run `pnpm db:ingest`");
-    }
-    return rows.map((row) => row.id);
-  });
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM pinsplash.photos ORDER BY "feed_rank" LIMIT 5
+  `;
+  if (rows.length < 5) {
+    throw new Error("the library is too small; run `pnpm db:ingest`");
+  }
+  pins = rows.map((row) => row.id);
 });
 
 /**
@@ -67,16 +99,10 @@ beforeAll(async () => {
  */
 const clean = async () => {
   if (!dbTestsEnabled) return;
-  await withClient(async (client) => {
-    for (const owner of [ALICE, BOB]) {
-      await client.query(`DELETE FROM pinsplash.boards WHERE "owner_id" = $1`, [
-        owner,
-      ]);
-      await client.query(`DELETE FROM pinsplash.likes WHERE "owner_id" = $1`, [
-        owner,
-      ]);
-    }
-  });
+  for (const owner of [ALICE, BOB]) {
+    await db.$executeRaw`DELETE FROM pinsplash.boards WHERE "owner_id" = ${owner}`;
+    await db.$executeRaw`DELETE FROM pinsplash.likes WHERE "owner_id" = ${owner}`;
+  }
 };
 
 beforeAll(clean);
@@ -118,14 +144,11 @@ describe.skipIf(!dbTestsEnabled)("a board's contents and their order", () => {
      * does not prove: a gap left behind would read correctly here and then
      * collide the next time something was inserted at the missing index.
      */
-    const positions = await withClient(async (client) => {
-      const { rows } = await client.query<{ position: number }>(
-        `SELECT "position" FROM pinsplash.board_items
-          WHERE "board_id" = $1 ORDER BY "position"`,
-        [id],
-      );
-      return rows.map((row) => row.position);
-    });
+    const rows = await db.$queryRaw<{ position: number }[]>`
+      SELECT "position" FROM pinsplash.board_items
+       WHERE "board_id" = ${id} ORDER BY "position"
+    `;
+    const positions = rows.map((row) => row.position);
     expect(positions).toEqual([0, 1, 2]);
 
     await deleteBoard(ALICE, id);
@@ -231,15 +254,13 @@ describe.skipIf(!dbTestsEnabled)("concurrent writes to one board", () => {
    * mutating transaction, so these assert the *consequence* — a dense,
    * complete, duplicate-free order — rather than the lock.
    */
-  const positionsOf = (id: string) =>
-    withClient(async (client) => {
-      const { rows } = await client.query<{ position: number }>(
-        `SELECT "position" FROM pinsplash.board_items
-          WHERE "board_id" = $1 ORDER BY "position"`,
-        [id],
-      );
-      return rows.map((row) => row.position);
-    });
+  const positionsOf = async (id: string) => {
+    const rows = await db.$queryRaw<{ position: number }[]>`
+      SELECT "position" FROM pinsplash.board_items
+       WHERE "board_id" = ${id} ORDER BY "position"
+    `;
+    return rows.map((row) => row.position);
+  };
 
   it("leaves no gap when several images are removed at once", async () => {
     const id = boardId("race_remove");

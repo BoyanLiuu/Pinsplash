@@ -69,17 +69,22 @@ test("an upload opens in the overlay over the feed", async ({ page }) => {
   await expect(page.locator('[data-wall="feed"]')).toBeVisible();
 });
 
-test("the overlay offers Save and Like, and they work on it", async ({
-  page,
-}) => {
+test("the overlay offers Save and Like on an upload", async ({ page }) => {
   await upload(page);
   await page.locator('[data-pin-id^="upload:"] a.tile-link').click();
 
+  /**
+   * Present, not pressed. Both controls need an account from M10a, and a press
+   * signed out opens `ux-16`'s gate — covered once in `tile-actions.spec.ts`.
+   * What matters here is that an image the server has no row for still gets the
+   * detail view's full set of controls.
+   */
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator(".detail-save")).toBeVisible();
-  const like = dialog.locator(".detail-like");
-  await like.click();
-  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.locator(".detail-like")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });
 
 test("an upload has related images, from its own topic", async ({ page }) => {
