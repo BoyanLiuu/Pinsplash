@@ -1,3 +1,5 @@
+import { ClerkProvider } from "@clerk/nextjs";
+import { shadcn } from "@clerk/ui/themes";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata } from "next";
@@ -43,18 +45,59 @@ export const metadata: Metadata = {
  * does not unmount the other. On every route that is not an intercepted photo it
  * renders `@modal/default.tsx`, which is nothing.
  */
+/**
+ * **`ClerkProvider` is here, and that is a reversal with a price attached.**
+ *
+ * It was scoped to `(clerk)` and then `(account)` on the argument that a library
+ * whose premise is that browsing needs no account should not fetch an auth
+ * runtime from a third-party origin on every page. Boyan chose to pay for it
+ * anyway (9 December), to have the account menu — name, email, Manage account,
+ * Sign out — at the foot of the rail on *every* page rather than only on the
+ * three that own a reader's things. The scoped version put a link there instead,
+ * one click from the menu, and that reads as a menu that failed to open.
+ *
+ * **The price, measured after the move and not before it.** The figure quoted
+ * when he decided was **43.5 KB gzipped**, measured on `/boards` while the
+ * provider was scoped. Global, it is **54.3 KB gzipped / 193.4 KB raw** of
+ * clerk-bearing chunks on the feed, and the feed's whole script payload went
+ * from 768.0 KB raw to 913.5 KB — **+145.5 KB**. The estimate understated it by
+ * about a quarter, because scoping had let Clerk sit in chunks only three routes
+ * loaded, and at the root it merges into the ones every route shares. The
+ * decision was made on the smaller number; it stands, but the honest figure is
+ * this one.
+ *
+ * **What the reversal bought back, which is not nothing.** Everything downstream
+ * of "the browsing routes cannot ask Clerk" is gone: `session-hint.ts` and its
+ * cookie regexes, `account-slot.tsx` and its hint-then-server chain, the
+ * `(account)` route group, and `app-shell.tsx`'s render-prop slot that existed
+ * only so the shell would not import Clerk. Both of 9 December's header bugs
+ * were in that machinery — a stale `__client_uat` and a hint reading the wrong
+ * cookie — and `useAuth()` cannot have either.
+ *
+ * **It does not make these pages dynamic.** Without `dynamic`, `ClerkProvider`
+ * never reads the request on the server, so `'use cache'` on `/` and
+ * `/topic/[slug]` is untouched and the build still reports them as static. The
+ * middleware matcher in `src/proxy.ts` is also unchanged: Clerk's middleware
+ * still runs on the gated routes only, so §6.4's edge-cached routes keep their
+ * hit ratio. What changed is bytes, not cacheability.
+ *
+ * `afterSignOutUrl` sends a reader who has just signed out to the feed, which is
+ * where someone who just left their account wants to be.
+ */
 export default function RootLayout({ children, modal }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full">
-        <QueryProvider>
-          {children}
-          {modal}
-        </QueryProvider>
-      </body>
-    </html>
+    <ClerkProvider appearance={{ theme: shadcn }} afterSignOutUrl="/">
+      <html
+        lang="en"
+        className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
+      >
+        <body className="min-h-full">
+          <QueryProvider>
+            {children}
+            {modal}
+          </QueryProvider>
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }

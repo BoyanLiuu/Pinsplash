@@ -1,7 +1,8 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { LIKES_ENDPOINT } from "@/lib/collections/endpoints";
 import {
@@ -9,7 +10,6 @@ import {
   readCollection,
   writeCollection,
 } from "@/lib/collections/request";
-import { mayHaveSession } from "@/lib/collections/session-hint";
 
 /**
  * Likes, on the account rather than the device (M10a) — and `ux-33`'s rollback.
@@ -51,16 +51,23 @@ export const useLiked = () => {
   const client = useQueryClient();
 
   /**
-   * **Not asked at all without a session hint**, so a signed-out reader's feed
-   * makes no request and logs no `401`. `session-hint.ts` is explicit that this
-   * is a hint and not authentication; the server still gates every answer.
+   * **Not asked at all until Clerk says there is a session**, so a signed-out
+   * reader's feed makes no request and logs no `401`.
    *
-   * Read in state rather than during render: `mayHaveSession()` touches
-   * `document`, which a prerendered page has none of, and a value that differed
-   * between the server and the first client render would be a hydration
-   * mismatch.
+   * **This was a cookie hint, and `useAuth()` is strictly better.**
+   * `session-hint.ts` read for the presence of `__client_uat`, could not verify
+   * it, and was wrong twice in one day: it read `__clerk_db_jwt` at first, which
+   * exists for *anonymous* visitors on a development instance, and a stale
+   * non-zero value then made the header claim a session that had ended. The
+   * provider is global now, so this is Clerk's own answer.
+   *
+   * `isSignedIn` is `undefined` until `isLoaded`, so the query stays disabled
+   * through the first render — which is also what keeps a prerendered page from
+   * depending on a reader's session. The server still gates every answer;
+   * `requireOwner()` is the authorization, not this.
    */
-  const [enabled] = useState(mayHaveSession);
+  const { isSignedIn } = useAuth();
+  const enabled = isSignedIn === true;
 
   const query = useQuery({
     ...COLLECTION_QUERY,
@@ -177,7 +184,23 @@ export const useLiked = () => {
      * of knowing they are signed out — was unreachable behind a blank page.
      */
     isLoading: enabled && query.isPending,
-    /** A refused write, for the control that should say so. */
-    error: toggle.error ?? query.error,
+    /**
+     * **The failed *read*, and deliberately not the failed write.**
+     *
+     * This was `toggle.error ?? query.error`, with a comment about "a refused
+     * write, for the control that should say so" — and no control said so:
+     * `like-button.tsx` does not read `error` at all. The only consumer is
+     * `likes-view.tsx`, which renders a full-page dead end, so one heart press
+     * failing anywhere in the app replaced the reader's entire likes wall with
+     * an error screen — and a mutation's `error` persists until it is reset, so
+     * it never cleared.
+     *
+     * A failed press already answers itself: the optimistic fill rolls back
+     * under the reader's cursor. What `likes-view.tsx` needs to know is whether
+     * *this list* could be fetched, which is `query.error` alone.
+     */
+    error: query.error,
+    /** Re-fetch the list, for the error state's retry. */
+    reload: () => query.refetch(),
   };
 };

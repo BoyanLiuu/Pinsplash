@@ -1,7 +1,8 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import type { Board } from "@/lib/collections/board";
 import {
@@ -15,7 +16,6 @@ import {
   readCollection,
   writeCollection,
 } from "@/lib/collections/request";
-import { mayHaveSession } from "@/lib/collections/session-hint";
 
 /**
  * Boards, on the account rather than the device (M10a).
@@ -73,16 +73,23 @@ const COLLECTION_QUERY = {
 /** `null` when there is no account, which `ux-17` renders as an invitation. */
 export const useBoards = () => {
   /**
-   * **Not asked at all without a session hint**, so a signed-out reader's feed
-   * makes no request and logs no `401`. `session-hint.ts` is explicit that this
-   * is a hint and not authentication; the server still gates every answer.
+   * **Not asked at all until Clerk says there is a session**, so a signed-out
+   * reader's feed makes no request and logs no `401`.
    *
-   * Read in state rather than during render: `mayHaveSession()` touches
-   * `document`, which a prerendered page has none of, and a value that differed
-   * between the server and the first client render would be a hydration
-   * mismatch.
+   * **This was a cookie hint, and `useAuth()` is strictly better.**
+   * `session-hint.ts` read for the presence of `__client_uat`, could not verify
+   * it, and was wrong twice in one day: it read `__clerk_db_jwt` at first, which
+   * exists for *anonymous* visitors on a development instance, and a stale
+   * non-zero value then made the header claim a session that had ended. The
+   * provider is global now, so this is Clerk's own answer.
+   *
+   * `isSignedIn` is `undefined` until `isLoaded`, so the query stays disabled
+   * through the first render — which is also what keeps a prerendered page from
+   * depending on a reader's session. The server still gates every answer;
+   * `requireOwner()` is the authorization, not this.
    */
-  const [enabled] = useState(mayHaveSession);
+  const { isSignedIn } = useAuth();
+  const enabled = isSignedIn === true;
 
   const query = useQuery({
     ...COLLECTION_QUERY,
@@ -97,9 +104,39 @@ export const useBoards = () => {
     },
   });
 
+  /**
+   * Every pin on any board, as one `Set`.
+   *
+   * **For the Save control's own label**, which says "Saved" once an artwork is
+   * on a board (Boyan, 9 December: *"after we save to board, there is no news to
+   * indicate we successfully saved"*).
+   *
+   * **It is built once per *hook instance*, not once per list** — an earlier
+   * version of this comment claimed the latter, and a review corrected it. Every
+   * tile calls `useBoards()`, so on a wall of forty this `Set` is built forty
+   * times. What it buys is still real and is the reason the likes list has one
+   * too: each `isSaved` call is then O(1) instead of scanning every board's
+   * `pinIds`, and `isSaved` is called far more often than the boards change.
+   * Hoisting the `Set` into the query's `select` would build it once, and is
+   * worth doing if a wall ever profiles badly here; it does not today.
+   */
+  const savedPins = useMemo(() => {
+    const boards = query.data;
+    if (!boards) return null;
+    return new Set(boards.flatMap((board) => board.pinIds));
+  }, [query.data]);
+
   return {
     /** The reader's boards, or `null` when signed out. */
     boards: query.data ?? null,
+    /**
+     * Whether this artwork is on *any* board.
+     *
+     * `false` rather than `null` when unknown, for the reason `useLiked`'s
+     * `isLiked` gives: the server has no cookie and the hydrating client may, so
+     * an "unknown" that renders differently is a mismatch on every tile.
+     */
+    isSaved: (pinId: string) => savedPins?.has(pinId) ?? false,
     /**
      * True only before the first answer; a refetch is not a loading state.
      *
@@ -111,6 +148,8 @@ export const useBoards = () => {
     isLoading: enabled && query.isPending,
     /** Set when the request failed — not when there is simply no account. */
     error: query.error,
+    /** Ask again, for the retry on `ux-15`'s panel. */
+    reload: () => query.refetch(),
   };
 };
 

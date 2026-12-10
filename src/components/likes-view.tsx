@@ -2,6 +2,8 @@
 
 import { DeviceWall } from "@/components/device-wall";
 import { SignedOutPanel } from "@/components/signed-out-panel";
+import { DeadEnd } from "@/components/text-panel";
+import { Button } from "@/components/ui/button";
 import { useLiked } from "@/lib/collections/use-liked";
 
 /**
@@ -17,10 +19,41 @@ import { useLiked } from "@/lib/collections/use-liked";
  * device only", which was the honest promise then and is false now.
  */
 export const LikesView = () => {
-  const { likedIds, isLoading } = useLiked();
+  const { likedIds, isLoading, error, reload } = useLiked();
 
   // `null` *after* the first answer means no account; `null` while loading is
   // just not knowing yet, and `DeviceWall` renders its own loading state.
+  /**
+   * **A failed request is not "signed out", which it used to be rendered as.**
+   *
+   * `likedIds === null` covers both — the query returning `null` for a refused
+   * session, and it having no data because the request *failed*. Rendering the
+   * invitation for the second tells a reader to sign in when they already have,
+   * and the real problem is an outage. `ux-15` is the state for that, with a
+   * retry; `/boards`'s grid already uses `FeedError` for its covers.
+   *
+   * **Three corrections from one review.** `useLiked`'s `error` used to include
+   * the *toggle*'s error, so a single failed heart press anywhere in the app
+   * replaced this whole page with this screen — permanently, because a
+   * mutation's error does not clear itself. It is `query.error` alone now.
+   * `&& likedIds === null` so a failed background refetch cannot take away a
+   * wall that is still correct in the cache. And a retry, which this panel was
+   * missing while the boards one had it.
+   */
+  if (error && likedIds === null) {
+    return (
+      <DeadEnd
+        as="h1"
+        title="Could not load your likes"
+        body="Something went wrong reaching the server. Your likes are safe — this is only the request that failed."
+      >
+        <Button variant="outline" onClick={() => reload()}>
+          Try again
+        </Button>
+      </DeadEnd>
+    );
+  }
+
   if (likedIds === null && !isLoading) {
     return (
       <SignedOutPanel

@@ -84,15 +84,19 @@ test("the save popover gates in place, keeping the artwork in view", async ({
 
 test("browsing signed out asks the server for nothing", async ({ page }) => {
   /**
-   * **The promise `session-hint.ts` exists to keep.** `LikeButton` renders on
-   * forty tiles, so without the hint every anonymous page view fetched
-   * `/api/likes` and got a `401` — a request per page on a route the edge
-   * otherwise answers, and a console error `shell.spec.ts` failed on.
+   * **Why this matters: `LikeButton` renders on forty tiles.** Without a gate on
+   * the query, every anonymous page view fetched `/api/likes` and got a `401` —
+   * a request per page on a route the edge otherwise answers, and a console
+   * error `shell.spec.ts` failed on.
    *
-   * A review also found the hint reading the wrong cookie: `__clerk_db_jwt`
-   * exists for *anonymous* visitors on a development instance, so the hint was
-   * true for every signed-out reader in dev and this request happened anyway —
-   * invisible in production. That is precisely what this asserts.
+   * **The gate it protects has changed twice.** It was `session-hint.ts`, a
+   * cookie read; a review caught that reading `__clerk_db_jwt`, which exists for
+   * *anonymous* visitors on a development instance, so the hint was true for
+   * every signed-out reader in dev and the request happened anyway — invisible
+   * in production. M10c made the provider global and the gate is now
+   * `useAuth().isSignedIn`, which cannot be wrong in either direction. The
+   * assertion is unchanged, which is the useful part: it survived both
+   * mechanisms.
    */
   const collections: string[] = [];
   page.on("request", (request) => {
@@ -128,4 +132,52 @@ test("the heart is on every tile, unfilled, and reaches the gate", async ({
 
   await heart.click();
   await expect(page).toHaveURL(/\/sign-in\?redirect_url=/);
+});
+
+test("a planted session cookie signs nobody in", async ({ page, context }) => {
+  /**
+   * **Two tests collapsed into one, because the thing they distinguished is
+   * gone** (M10c).
+   *
+   * They were a matched pair while `account-slot.tsx` read a cookie hint on the
+   * browsing routes and `account-menu.tsx` asked Clerk on the account routes:
+   * the same planted `__client_uat` made the feed's control say `Your boards`
+   * and left `/boards` saying `Log in`. That asymmetry *was* Boyan's fourth bug
+   * — the header claiming a session the page refused — and the hint is now
+   * deleted, so there is one mechanism and one answer.
+   *
+   * **It is still worth one test.** A cookie named like Clerk's is the cheapest
+   * thing an attacker or a stale tab can produce, and what it must buy is
+   * nothing: `useAuth()` verifies, and `requireOwner()` verifies again on the
+   * server. Asserting that on both a browsing route and an account route is the
+   * whole of what the pair used to cover.
+   */
+  await context.addCookies([
+    {
+      name: "__client_uat",
+      value: String(Math.floor(Date.now() / 1000)),
+      domain: "localhost",
+      path: "/",
+    },
+  ]);
+
+  for (const path of ["/", "/boards"]) {
+    await page.goto(path);
+
+    const account = page.locator("[data-account]:visible");
+    await expect(
+      account.getByRole("link", { name: "Log in" }),
+      `${path} believed a planted cookie`,
+    ).toBeVisible({ timeout: 15_000 });
+  }
+});
+
+test("a signed-out rail offers the way in", async ({ page }) => {
+  // The other half of the pair: without the cookie the label is `Log in`, which
+  // is also what the server renders and what the client must first agree with.
+  await gotoWall(page, WIDTH);
+
+  const account = page.locator("[data-account]:visible");
+  await expect(account.getByRole("link", { name: "Log in" })).toBeVisible();
+  await expect(account.getByRole("link", { name: "Account" })).toHaveCount(0);
 });

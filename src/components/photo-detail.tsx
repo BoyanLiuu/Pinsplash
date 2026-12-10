@@ -118,9 +118,9 @@ export const PhotoDetail = ({
             can be liked and saved; `LikeButton` and `SaveToBoard` are what keep
             each of those from becoming two behaviours. */}
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <SaveToBoard pin={pin} className="detail-save">
-            Save
-          </SaveToBoard>
+          {/* The word is the control's own now — it reads "Saved" once the
+              artwork is on a board. */}
+          <SaveToBoard pin={pin} className="detail-save" withLabel />
           <LikeButton pinId={pin.id} alt={pin.altText} className="detail-like">
             <span className="text-sm font-medium">Like</span>
           </LikeButton>

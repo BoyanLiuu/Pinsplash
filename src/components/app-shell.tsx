@@ -1,6 +1,7 @@
 import { Clock, Heart, Home, LayoutGrid, Upload } from "lucide-react";
 import Link from "next/link";
 
+import { AccountMenu } from "@/components/account-menu";
 import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 
@@ -43,6 +44,26 @@ const NAV = [
 ] as const;
 
 type NavHref = (typeof NAV)[number]["href"];
+
+/**
+ * One rail item's shape, shared by the destinations and the account control.
+ *
+ * The account control is not a destination — it carries no `aria-current`, and
+ * signed in it is Clerk's avatar rather than a link — but it is in the same
+ * 80 px column and has to read as the same kind of thing. Written out twice, the
+ * hover and focus treatments would drift within a week.
+ */
+const RAIL_ITEM =
+  "flex w-full flex-col items-center gap-1 rounded-md py-2 text-[11px] font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground";
+
+/**
+ * The same control in the header, which only phones see.
+ *
+ * Horizontal rather than stacked, because a 60 px header beside a search field
+ * is not the 80 px column the rail version is drawn for.
+ */
+const HEADER_ACCOUNT =
+  "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 type AppShellProps = {
   /** Marks the current nav destination, for `aria-current`. */
@@ -98,27 +119,49 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
       Skip to content
     </a>
 
-    <nav
-      aria-label="Main"
-      className="sticky top-0 z-30 hidden h-screen flex-col items-center gap-1 bg-sidebar px-2 py-4 text-sidebar-foreground sm:flex"
-    >
-      <Link
-        href="/"
-        className="mb-4 flex flex-col items-center gap-1 rounded-md px-1 py-1 text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    {/**
+     * **A column, not just a `<nav>`, since M10c.** The account control sits at
+     * the bottom of the rail (Boyan, 9 December: *"can we put log off icon on
+     * bottom left"*) and it is not a destination — signed in it is Clerk's
+     * avatar and its sign-out menu. Putting it inside `aria-label="Main"` would
+     * announce it as part of the site navigation, so the nav keeps the
+     * destinations and this wrapper owns the column.
+     */}
+    <div className="sticky top-0 z-30 hidden h-screen flex-col items-center bg-sidebar px-2 py-4 text-sidebar-foreground sm:flex">
+      <nav
+        aria-label="Main"
+        className="flex w-full flex-col items-center gap-1"
       >
-        <span
-          aria-hidden
-          className="flex size-8 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-accent-foreground"
+        <Link
+          href="/"
+          className="mb-4 flex flex-col items-center gap-1 rounded-md px-1 py-1 text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          P
-        </span>
-        Pinsplash
-      </Link>
-      <NavLinks
-        current={current}
-        className="flex w-full flex-col items-center gap-1 rounded-md py-2 text-[11px] font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground"
-      />
-    </nav>
+          <span
+            aria-hidden
+            className="flex size-8 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-accent-foreground"
+          >
+            P
+          </span>
+          Pinsplash
+        </Link>
+        <NavLinks current={current} className={RAIL_ITEM} />
+      </nav>
+
+      {/* `mt-auto` rather than a fixed offset, so it sits on the bottom edge at
+          every height and never collides with the destinations above it.
+
+          `data-account` on both copies because the specs need to name *this*
+          control: `/boards` signed out also has a `Log in` in `#view`, and at
+          desktop widths the header's copy is `display: none` — so neither
+          `getByRole("banner")` nor an unscoped `Log in` identifies it any
+          more. */}
+      <div
+        data-account
+        className="mt-auto flex w-full flex-col items-center pt-4"
+      >
+        <AccountMenu className={RAIL_ITEM} />
+      </div>
+    </div>
 
     <div className="flex min-w-0 flex-col pb-24 sm:pb-0">
       <header className="sticky top-0 z-25 flex h-[60px] items-center gap-4 bg-background px-[var(--pad)] sm:h-[72px]">
@@ -134,28 +177,22 @@ export const AppShell = ({ current, search, children }: AppShellProps) => (
          */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {/**
-           * **Sign-in, as a plain link, for everyone — it reads no session.**
-           * This shell renders inside the `'use cache'` boundary on `/` and
-           * `/topic/[slug]`, where nothing may read the request;
-           * `src/app/page.tsx` carries the note and what changing it would
-           * cost.
+           * **The same control, for the widths where there is no rail.** Below
+           * 640 px the rail is `display: none` and the destinations move to the
+           * bottom tab bar, so without this copy a phone reader would have no
+           * way to reach their account or sign out at all. `NavLinks` above is
+           * rendered twice for exactly this reason, and only one of the two is
+           * ever in the accessibility tree.
            *
-           * The accepted consequence: a signed-in reader is invited to log in
-           * again while browsing, and clicking bounces them home. Nothing
-           * contradicts it today because no page shows an identity at all —
-           * `/boards` and `/likes` are still device-local (M8a, M8b). That
-           * changes when they move to the server in the rest of M10a, and this
-           * corner is worth revisiting with them.
-           *
-           * It was a handler-less `<button>` until M10a, and briefly a module
-           * of its own — inlined again because it is four lines of static JSX
-           * used once, beside an Upload control of the same shape, and a review
-           * called the asymmetry. It earns a file on the day it has a session
-           * to read.
+           * **This used to be a render-prop slot** so that `app-shell.tsx` would
+           * not import Clerk and put it in the module graph of every route.
+           * `ClerkProvider` is at the root now — see `app/layout.tsx` for what
+           * that costs and why Boyan chose it — so the indirection protects
+           * nothing and `AccountMenu` is imported directly.
            */}
-          <Button asChild variant="ghost" className="text-muted-foreground">
-            <Link href="/sign-in">Log in</Link>
-          </Button>
+          <div data-account className="sm:hidden">
+            <AccountMenu className={HEADER_ACCOUNT} />
+          </div>
           <Button asChild variant="outline">
             <Link href="/upload">
               <Upload aria-hidden />

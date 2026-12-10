@@ -2,6 +2,7 @@
 
 import { Check, Plus } from "lucide-react";
 import Link from "next/link";
+import { SaveFace, saveLabel } from "@/components/save-face";
 import { usePathname } from "next/navigation";
 import { useId, useState } from "react";
 
@@ -48,33 +49,40 @@ import { imageAttrs } from "@/lib/images/srcset";
 export const SaveToBoardPopover = ({
   pin,
   className,
-  onClose,
-  children,
+  withLabel,
 }: {
   pin: Pin;
   className?: string;
-  /** Called when the popover closes, so the plain trigger comes back. */
-  onClose: () => void;
-  children?: React.ReactNode;
+  /** Show the word beside the icon, as the detail view's control does. */
+  withLabel?: boolean;
 }) => {
   const [open, setOpen] = useState(true);
+  const { isSaved } = useBoards();
 
+  /**
+   * **`open` is the only state, and closing does not unmount anything.**
+   *
+   * There was an `onClose` here that told `save-to-board.tsx` to swap the plain
+   * button back. It caused two defects — see that file — and the worse of them
+   * came from this `Popover` being *controlled*: `BoardList` called
+   * `setOpen(false)` directly, so `onOpenChange` never fired and the callback
+   * never ran. With nothing to notify, there is one path again and both the
+   * trigger and this component survive the close, which is what Radix needs to
+   * put focus back.
+   */
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) onClose();
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       {/* The same button, in the same place, so Radix has an anchor to position
           against and somewhere to put focus back when it closes. */}
+      {/* **The visible button while the popover exists**, so it has to show the
+          same state as the one it replaced — `save-face.tsx` is why that is one
+          definition now rather than two that drifted. */}
       <PopoverTrigger
         className={className}
-        aria-label={`Save “${pin.altText}” to a board`}
+        aria-label={saveLabel(pin.altText, isSaved(pin.id))}
+        data-saved={isSaved(pin.id) ? "" : undefined}
       >
-        <Plus aria-hidden className="size-4" />
-        {children}
+        <SaveFace saved={isSaved(pin.id)} withLabel={withLabel} />
       </PopoverTrigger>
       {/* The list is built only while the popover is open, so closing it drops
           the store subscription and the cover query during the animation. */}

@@ -7,14 +7,21 @@ const clerkHeadersOf = (response: { headers: () => Record<string, string> }) =>
   Object.keys(response.headers()).filter((name) => name.startsWith("x-clerk"));
 
 /**
- * Clerk is installed, and the library did not pay for it (M10a).
+ * Clerk is installed, and what the library pays for it (M10a, rewritten M10c).
  *
- * **These are mostly negative assertions, which is the point.** The milestone's
- * objective is that browsing stays open to everyone, and the two ways
- * installing an auth provider breaks that are both invisible to a reader:
- * Clerk's browser runtime arriving on every feed page, and Clerk's middleware
- * running in front of routes the edge is supposed to answer. Neither shows up
- * in a screenshot or a unit test.
+ * **One of the two promises this file was written for is gone, deliberately.**
+ * It asserted that browsing loaded *no* Clerk runtime, which was true while the
+ * provider was scoped to a route group and is false now that Boyan has chosen
+ * the account menu on every page — `app/layout.tsx` carries the decision and the
+ * measured price. A test for a property the product no longer has is worse than
+ * no test, so that one is replaced by the figure it was protecting.
+ *
+ * **The other promise still holds and is the one that mattered more.** Clerk's
+ * *middleware* must not run in front of the routes the edge answers: middleware
+ * runs before the cache, so a generated denylist matcher would put a session
+ * lookup ahead of `/`, the nine topic pages, every `/photo/[id]` and
+ * `/api/feed`. Bytes are a cost; that would be a cache miss. The two matcher
+ * tests below are unchanged by the reversal.
  *
  * No sign-up is attempted here. Clerk's bot protection blocks automated
  * browsers, and `@clerk/testing` is what the real flow needs — which belongs
@@ -23,14 +30,10 @@ const clerkHeadersOf = (response: { headers: () => Record<string, string> }) =>
 
 const WIDTH = 1200;
 
-test("the sign-in screen renders, which only the scoped provider allows", async ({
-  page,
-}) => {
+test("the sign-in screen renders", async ({ page }) => {
   await page.goto("/sign-in");
 
-  // Clerk's own component, which renders only where `ClerkProvider` does — so
-  // this is also the check that moving the provider off the root did not take
-  // it away from the two routes that need it.
+  // Clerk's own component, which renders only where `ClerkProvider` does.
   await expect(
     page.getByRole("heading", { name: /sign in/i }).first(),
   ).toBeVisible({ timeout: 15_000 });
@@ -51,23 +54,43 @@ test("the sign-in screen renders, which only the scoped provider allows", async 
    */
 });
 
-test("the header offers sign-in from the feed", async ({ page }) => {
+test("the rail offers sign-in from the feed", async ({ page }) => {
   await gotoWall(page, WIDTH);
 
-  const logIn = page.getByRole("link", { name: "Log in" });
+  /**
+   * **Scoped to the account control, which moved to the foot of the rail in
+   * M10c** (Boyan: *"can we put log off icon on bottom left"*). It is rendered
+   * twice — the rail for `sm` and up, the header below it, where there is no
+   * rail — so `:visible` is what picks the one this width actually shows.
+   */
+  const logIn = page
+    .locator("[data-account]:visible")
+    .getByRole("link", { name: "Log in" });
   await expect(logIn).toBeVisible();
   await logIn.click();
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test("browsing loads no Clerk runtime at all", async ({ page }) => {
+test("the whole app loads Clerk, which is the trade that was chosen", async ({
+  page,
+}) => {
   /**
-   * **What this catches: `ClerkProvider` drifting back into the root layout**,
-   * which is where `clerk init` puts it and where it was for the first minutes
-   * of this milestone. From there it fetches Clerk's scripts from Clerk's own
-   * origin on every page of a library whose first requirement is that browsing
-   * needs no account — and it would also tell every visitor which auth provider
-   * the site uses. `app/sign-in/layout.tsx` carries the argument.
+   * **This test asserted the opposite until M10c, and the inversion is the
+   * point.** It was the file's most load-bearing assertion: browsing fetched
+   * nothing from Clerk's origin, enforced so that `ClerkProvider` could not
+   * drift back into the root layout — which is where `clerk init` puts it.
+   *
+   * Boyan moved it there on purpose, for the account menu on every page, and
+   * `app/layout.tsx` records what that costs: the feed's script payload went
+   * from **768.0 KB raw to 913.5 KB**, of which **193.4 KB raw / 54.3 KB
+   * gzipped** is clerk-bearing. Deleting the test would have left the reversal
+   * unrecorded in the suite; inverting it means the next person to wonder why
+   * the feed loads an auth runtime finds the answer in the thing that would
+   * fail if they removed it.
+   *
+   * **What is NOT given up is below**: Clerk's middleware still does not run in
+   * front of the edge-cached routes. Bytes are a cost that shows up once per
+   * reader; a session lookup ahead of the cache is a cost per request.
    */
   const clerkRequests: string[] = [];
   page.on("request", (request) => {
@@ -77,30 +100,29 @@ test("browsing loads no Clerk runtime at all", async ({ page }) => {
 
   await gotoWall(page, WIDTH);
   /**
-   * **Waited past hydration, not just past the HTML.** `ClerkProvider` loads
-   * its scripts from the *client*, so the first version — which asserted as
-   * soon as a tile existed in the server HTML — passed with the provider back
-   * at the root. A review caught it, and mutation-testing confirms this version
-   * fails with the provider restored to the root layout. `settle()` is two
-   * animation frames after hydration, which is what makes the wait real.
-   *
-   * A `scrollToBottom` sat here too and bought nothing: it is a bare
-   * `window.scrollTo`, so whatever client work it triggers fired on the next
-   * frame, after the navigation that used to follow had already begun.
-   *
-   * **And one route, not two.** A second `goto("/topic/water")` followed, which
-   * a review measured as buying nothing: the two routes load a byte-identical
-   * set of 19 chunks under the same shell, and `goto` is a hard navigation so
-   * it did not exercise the client router either. It cost +97 ms and **+40 live
-   * fetches to the museum's CDN** — and `playwright.config.ts` names exactly
-   * those third-party image fetches as the reason this suite carries a retry.
+   * **Waited past hydration, not just past the HTML**, which is the detail a
+   * review caught when this ran the other way round: `ClerkProvider` loads its
+   * scripts from the *client*, so asserting as soon as a tile exists in the
+   * server HTML proves nothing either way. `settle()` is two animation frames
+   * after hydration.
    */
   await settle(page);
 
   expect(
-    clerkRequests,
-    `browsing fetched Clerk: ${clerkRequests.join(", ")}`,
-  ).toEqual([]);
+    clerkRequests.length,
+    "the feed loaded no Clerk runtime, so the provider is no longer global",
+  ).toBeGreaterThan(0);
+
+  /**
+   * And the rail's control is the avatar's place, signed in or not — reached
+   * here in its signed-out form, which only renders once `useAuth()` has
+   * answered. That is the second proof the runtime arrived and ran.
+   */
+  await expect(
+    page
+      .locator("[data-account]:visible")
+      .getByRole("link", { name: "Log in" }),
+  ).toBeVisible({ timeout: 15_000 });
 });
 
 test("the edge-cached routes are not behind Clerk's middleware", async ({

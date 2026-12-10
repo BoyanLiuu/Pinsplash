@@ -31,7 +31,7 @@ import { BOARD_CARD_MAX, BOARD_CARD_MIN } from "@/lib/images/sizes";
  * forty boards makes four requests rather than forty.
  */
 export const BoardsView = () => {
-  const { boards, isLoading } = useBoards();
+  const { boards, isLoading, error, reload } = useBoards();
   const { createBoard } = useBoardActions();
 
   const [creating, setCreating] = useState(false);
@@ -55,6 +55,35 @@ export const BoardsView = () => {
    * `ux-17`'s invitation, not an empty grid and not an error — on a library
    * anyone may browse, having no account is the common case.
    */
+  /**
+   * **A failed request is not "signed out", which it used to be rendered as.**
+   *
+   * `boards === null` covers both — the query returning `null` for a refused
+   * session, and it having no data because the request *failed*. Rendering the
+   * invitation for the second tells a reader to sign in when they already have,
+   * and the real problem is an outage. `ux-15` is the state for that, with a
+   * retry; `/boards`'s grid already uses `FeedError` for its covers.
+   *
+   * **`&& boards === null`, which a review added.** Without it a failed
+   * *background* refetch replaced a correct grid with an error page: every
+   * mutation invalidates `["boards"]`, `retry: false` is set globally, and the
+   * boards the reader is looking at are still in the cache and still right. An
+   * error only earns the whole screen when there is nothing else to show.
+   */
+  if (error && boards === null) {
+    return (
+      <DeadEnd
+        as="h1"
+        title="Could not load your boards"
+        body="Something went wrong reaching the server. Your boards are safe — this is only the request that failed."
+      >
+        <Button variant="outline" onClick={() => reload()}>
+          Try again
+        </Button>
+      </DeadEnd>
+    );
+  }
+
   if (boards === null) {
     return isLoading ? null : (
       <SignedOutPanel

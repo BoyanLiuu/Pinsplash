@@ -42,7 +42,7 @@ const UNDO_LIFETIME_MS = 12_000;
  * is open.
  */
 export const BoardView = ({ boardId }: { boardId: string }) => {
-  const { boards, isLoading } = useBoards();
+  const { boards, isLoading, error, reload } = useBoards();
 
   /**
    * Three states, as on the grid: loading, signed out, and a board that is
@@ -54,6 +54,36 @@ export const BoardView = ({ boardId }: { boardId: string }) => {
    * opened without one is `ux-17`'s invitation rather than "no such board",
    * because the board may well exist and simply not be visible yet.
    */
+  /**
+   * **A failed request is not "signed out", which it used to be rendered as.**
+   *
+   * `boards === null` covers both — the query returning `null` for a refused
+   * session, and it having no data because the request *failed*. Rendering the
+   * invitation for the second tells a reader to sign in when they already have,
+   * and the real problem is an outage. `ux-15` is the state for that, with a
+   * retry; `/boards`'s grid already uses `FeedError` for its covers.
+   *
+   * **`&& boards === null`, and a retry, both added by a review.** Without the
+   * guard a failed background refetch — every mutation on this page invalidates
+   * `["boards"]`, with `retry: false` set globally — replaced a board the reader
+   * was looking at and could still see in the cache. And without the button
+   * there was no way out of this screen but a manual reload, which is worse here
+   * than on the grid because the reader arrived by following a link.
+   */
+  if (error && boards === null) {
+    return (
+      <DeadEnd
+        as="h1"
+        title="Could not load this board"
+        body="Something went wrong reaching the server. The board is safe — this is only the request that failed."
+      >
+        <Button variant="outline" onClick={() => reload()}>
+          Try again
+        </Button>
+      </DeadEnd>
+    );
+  }
+
   if (boards === null) {
     return isLoading ? null : (
       <SignedOutPanel
@@ -73,7 +103,7 @@ const MissingBoard = () => (
   <DeadEnd
     as="h1"
     title="No such board"
-    body="This board is not on this device. Boards are kept per device, so a link to one does not travel — and a board deleted in another tab is gone here too."
+    body="This board is not on your account. A link to a board only opens for the account that owns it — and a board deleted in another tab is gone here too."
     href="/boards"
     linkText="Your boards"
   />

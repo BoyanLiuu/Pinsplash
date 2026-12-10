@@ -412,6 +412,18 @@
   color: var(--primary-foreground);
 }
 
+/* A saved tile's control, marked the same way the heart is (Boyan, 9 December:
+ * there was nothing to say a save had worked). The icon already swaps from a
+ * plus to a tick; this is what makes it readable at a glance across a wall,
+ * where a 16 px glyph change is not. Deliberately the *same* treatment as
+ * `[data-liked]` rather than a second colour: two filled pills on one tile mean
+ * "this one is mine" twice, and inventing a palette for the difference would be
+ * decoration. */
+.tile-save[data-saved] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
 .tile-like[data-liked] svg {
   fill: currentColor;
 }
