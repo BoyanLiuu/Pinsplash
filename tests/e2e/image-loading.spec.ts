@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { EAGER_TILES } from "@/lib/images/preload";
 import { AIC_ORIGIN } from "@/lib/images/resolve-images";
 
-import { gotoWall, mountedCount } from "./helpers/wall";
+import { gotoWall, imagesSettled, mountedCount } from "./helpers/wall";
 
 /**
  * Every image on the first screen actually loads — from both libraries.
@@ -30,7 +30,7 @@ test("decodes an image, with no blocked requests", async ({ page }) => {
   });
 
   await gotoWall(page, 1440);
-  await page.waitForLoadState("networkidle");
+  await imagesSettled(page);
 
   // `naturalWidth > 0` is the only honest test of an image: it means the bytes
   // arrived *and* decoded. `complete` alone is true for a failed image too.
@@ -111,7 +111,7 @@ test("sends no referrer to either image origin", async ({ page }) => {
   });
 
   await gotoWall(page, 1440);
-  await page.waitForLoadState("networkidle");
+  await imagesSettled(page);
 
   expect(referrers.size).toBeGreaterThan(0);
   const withReferrer = [...referrers].filter(([, referrer]) => referrer);

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { EAGER_TILES } from "@/lib/images/preload";
 import { AIC_ORIGIN } from "@/lib/images/resolve-images";
 
-import { gotoWall } from "./helpers/wall";
+import { gotoWall, imagesSettled } from "./helpers/wall";
 
 /**
  * A preload must not make things worse.
@@ -27,7 +27,7 @@ test("downloads each of the first images exactly once", async ({ page }) => {
   });
 
   await gotoWall(page, 1200);
-  await page.waitForLoadState("networkidle");
+  await imagesSettled(page);
 
   const counts = new Map<string, number>();
   for (const url of requested) {

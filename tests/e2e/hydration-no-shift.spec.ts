@@ -5,6 +5,7 @@ import {
   VIEWPORT_HEIGHT,
   WIDTH_PER_COLUMN_COUNT,
   boxesByHref,
+  imagesSettled,
   openWall,
 } from "./helpers/wall";
 
@@ -118,7 +119,7 @@ test("reports no layout shift while the feed loads", async ({ page }) => {
   await page.locator(".masonry-tile").first().waitFor();
   // Hydration and any effect that follows it have had their chance by the time
   // the network is idle.
-  await page.waitForLoadState("networkidle");
+  await imagesSettled(page);
 
   const { shifts, observed } = await page.evaluate(() => ({
     shifts: (window as unknown as { __shifts: number[] }).__shifts,

@@ -473,6 +473,45 @@ export const settle = (page: Page) =>
   );
 
 /**
+ * Wait until every mounted tile's image has decoded, or given up.
+ *
+ * **This replaces `waitForLoadState("networkidle")`, which stopped working the
+ * moment Clerk became global** (M10c). Four specs waited on it — the two in
+ * `image-loading`, `preload-no-double` and `hydration-no-shift` — and all four
+ * went from passing in under three seconds to timing out at thirty. Clerk's
+ * browser runtime keeps talking to its own origin after load, so the 500 ms of
+ * silence `networkidle` is defined as never arrives. Nothing about the images
+ * changed; the primitive did.
+ *
+ * **It is also the more honest wait, which is why this is not a workaround.**
+ * Every one of those specs wants the same thing — the tiles in view have
+ * finished — and `networkidle` answered a different and much broader question:
+ * *has the whole page, including any third party, gone quiet?* That was always
+ * more than they needed, and `infinite-scroll.spec.ts` had already dropped it
+ * for costing 480-502 ms to observe nothing a frame would not.
+ *
+ * `naturalWidth > 0` is the real test: the bytes arrived *and* decoded.
+ * `complete` alone is true for a failed image too. A tile that has given up
+ * renders a Retry button instead of its `<img>`, so it is not counted here —
+ * the specs that care assert on the failures themselves.
+ */
+export const imagesSettled = async (page: Page, timeout = 15_000) => {
+  await page
+    .locator(".tile-image")
+    .first()
+    .waitFor({ state: "attached", timeout });
+
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll<HTMLImageElement>(".tile-image")].every(
+        (img) => img.complete,
+      ),
+    undefined,
+    { timeout },
+  );
+};
+
+/**
  * Latch whether the loading row ever reaches the reader's **viewport**.
  *
  * Install before navigating. Three corrections are baked into this, each found

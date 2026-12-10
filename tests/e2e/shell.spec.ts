@@ -22,9 +22,26 @@ for (const { width, height, rail } of WIDTHS) {
   }) => {
     const problems: string[] = [];
     page.on("console", (message) => {
-      if (message.type() === "error" || message.type() === "warning") {
-        problems.push(`${message.type()}: ${message.text()}`);
-      }
+      if (message.type() !== "error" && message.type() !== "warning") return;
+
+      /**
+       * **Clerk's development-keys warning, and nothing else of Clerk's.**
+       *
+       * It arrives on every page since the provider became global (M10c), and it
+       * is a property of the *instance* rather than of this code: Clerk prints
+       * it whenever a `pk_test_…` key is in use, and it is gone on production
+       * keys. Failing the shell on it would mean this test could never pass in
+       * development, which is the only place it runs.
+       *
+       * Matched on its exact subject rather than on the word "Clerk", so the
+       * things worth catching still fail: the `401`s Clerk's client makes
+       * against its own origin, and anything thrown out of `useAuth()` or
+       * `<UserButton />`. An earlier draft of this filter dropped every message
+       * mentioning Clerk and would have hidden all of those.
+       */
+      if (message.text().includes("loaded with development keys")) return;
+
+      problems.push(`${message.type()}: ${message.text()}`);
     });
     page.on("pageerror", (error) =>
       problems.push(`pageerror: ${error.message}`),
