@@ -19,8 +19,11 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "fixtures:build": "tsx scripts/build-fixtures.mts",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build",
-    "db:ingest": "tsx scripts/ingest-aic.ts"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm infra:typecheck && pnpm infra:test && pnpm infra:synth",
+    "db:ingest": "tsx scripts/ingest-aic.ts",
+    "infra:synth": "pnpm --dir infrastructure run synth",
+    "infra:test": "pnpm --dir infrastructure run test",
+    "infra:typecheck": "pnpm --dir infrastructure run typecheck"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.12.4",

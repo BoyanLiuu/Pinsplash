@@ -28,14 +28,19 @@ export const metadata: Metadata = {
  * soon as it is parsed, so the connections are already being made 8 KB before
  * the preconnect is read.
  *
- * It would only be worth having if a page's first ten tiles were all from one
- * source, leaving the other origin unwarmed. They are not: the first ten are
- * eight photographs and two artworks, so both origins get a preload. Two links
- * on every response that save nothing are not worth keeping, and the museum's
- * origin goes away at M12 regardless.
+ * **The pivot made this unconditional.** The argument used to carry an escape
+ * clause: a preconnect would be worth having if the first ten tiles all came
+ * from one source, leaving *the other* origin unwarmed until the body's first
+ * tile was parsed. Since 9 December there is no other origin — every image is
+ * the museum's — so all ten preloads warm the only origin there is, 8 KB before
+ * a preconnect could be read. The clause cannot be satisfied.
+ *
+ * It returns as a question at M12, when our image subdomain becomes a second
+ * origin and the published artworks move onto it.
  *
  * `tests/e2e/preload-no-double.spec.ts` asserts the property this depends on —
- * that both origins are preloaded, from the head, before any `<img>`.
+ * that every origin the first screen needs is preloaded, from the head, before
+ * any `<img>`.
  */
 /**
  * `modal` is the parallel slot the intercepted photo route renders into.

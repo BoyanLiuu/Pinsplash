@@ -1,0 +1,11 @@
+# Packages allowed to run install scripts, matching the app's own list.
+#
+# **This file exists because `infrastructure/` is a separate package**, not part
+# of the app's workspace — the point being that `pnpm build` for the Next.js app
+# can never pull `aws-cdk-lib` into its module graph. A separate package means a
+# separate install, and pnpm's build allowlist does not inherit.
+#
+# `esbuild` is vitest's bundler and fetches a platform binary in a postinstall;
+# without it the test runner cannot start.
+allowBuilds:
+  esbuild: true

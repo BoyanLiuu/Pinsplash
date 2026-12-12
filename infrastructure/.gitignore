@@ -1,0 +1,9 @@
+# CDK's synthesis output: generated CloudFormation, rebuilt by `pnpm synth`.
+cdk.out/
+
+# `cdk.context.json` caches answers from `fromLookup` calls against a live
+# account. This stack makes none — that is a constraint, asserted by a test —
+# so if this file ever appears, something started reading a real account.
+cdk.context.json
+
+node_modules/

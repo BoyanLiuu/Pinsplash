@@ -34,5 +34,9 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  // `infrastructure` has its own `tsconfig.json`, and must not be typechecked
+  // by this one: it targets NodeNext rather than the bundler, and including it
+  // dragged **2 708 files** of `aws-cdk-lib` types into the app's typecheck —
+  // the exact coupling a separate package exists to prevent.
+  "exclude": ["node_modules", "infrastructure"]
 }
