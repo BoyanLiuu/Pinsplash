@@ -26,6 +26,9 @@
     "infra:typecheck": "pnpm --dir infrastructure run typecheck"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-presigned-post": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@clerk/nextjs": "^7.12.4",
     "@clerk/ui": "^1.47.2",
     "@prisma/adapter-pg": "^7.10.1",

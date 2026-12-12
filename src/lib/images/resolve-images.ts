@@ -1,4 +1,5 @@
 import type { ImageSet, PhotoRow, Pin } from "@/lib/feed/pin";
+import { imageEnv } from "@/lib/images/env";
 
 import {
   AIC_IIIF_WIDTHS,
@@ -99,17 +100,51 @@ const aicIiifUrl = (imageId: string, width: number): string =>
  * `CHECK` constraint exists to make it impossible (Appendix D.1). If one gets
  * here, the fixture or the ingest is wrong and it should be loud.
  *
- * **There is deliberately no `upload` branch yet, and M11a must add one.** The
- * migration's `photos_source_shape` already permits `source = 'upload'` with no
- * `aic_image_id`, and such a row addresses its bytes by `cdn_key` alone — so the
- * first stored upload reaches the `throw` below and takes down every feed page
- * it appears on. Nothing writes one today (uploads live in the session until
- * M11a, `lib/uploads/session.ts`), which is the only reason this is a note
- * rather than a bug.
+ * **The `upload` branch arrived at M11a, and this comment used to be a warning
+ * about its absence.** It read: *"the first stored upload reaches the `throw`
+ * below and takes down every feed page it appears on. Nothing writes one today,
+ * which is the only reason this is a note rather than a bug."* M11a writes
+ * them, so it became a bug — caught by review, in the same sitting, which is
+ * the second time this week a comment predicting a failure turned out to be the
+ * bug report.
  */
 export const resolveImages = (
   row: PhotoRow,
 ): Pick<Pin, "images" | "avifImages"> => {
+  /**
+   * **An upload addresses its bytes by `cdn_key` alone**, and has exactly one
+   * variant rather than a ladder — the plan's decision on 11 December, so that
+   * the browser can produce it with `canvas.toBlob` and nothing in the deployed
+   * app has to decode an image.
+   *
+   * So its `srcset` carries a single entry at the image's own width. A tile
+   * shows a 1080 px file where an artwork would fetch 236, which is negligible
+   * across 2 582 artworks and a handful of uploads — and `avifImages` stays
+   * absent, which `<picture>` already handles by rendering the WebP `<img>`.
+   */
+  if (row.source === "upload") {
+    if (!row.cdnKey) {
+      throw new Error(`Upload row ${row.id} has no cdnKey`);
+    }
+    /**
+     * `imageEnv()` is read here rather than imported at module scope, so a feed
+     * with no uploads in it never needs `CLOUDFRONT_BASE_URL` — which is what
+     * keeps every phase-1 test and `next build` working with none of the AWS
+     * configuration present. This module is server-only (checked: no `"use
+     * client"` file imports it), so `process.env` is really available.
+     */
+    const url = `${imageEnv().cdnBaseUrl}/${row.cdnKey}`;
+    return {
+      images: {
+        [widthKey(row.width)]: {
+          url,
+          width: row.width,
+          height: row.height,
+        },
+      },
+    };
+  }
+
   if (!row.aicImageId) {
     throw new Error(`Artwork row ${row.id} has no aicImageId`);
   }

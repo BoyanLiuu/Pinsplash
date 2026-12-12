@@ -19,3 +19,7 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: true
+  # `core-js` arrived with the AWS SDK (M11a) and its postinstall only prints a
+  # funding notice. Denied explicitly rather than left undecided, because an
+  # undecided build script fails the whole install.
+  core-js: false
