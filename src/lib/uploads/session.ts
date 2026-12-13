@@ -53,9 +53,60 @@ export const uploadSession = {
    */
   serverSnapshot: () => null,
 
-  /** Newest first, which is where a reader looks for what they just added. */
+  /**
+   * Newest first, which is where a reader looks for what they just added.
+   *
+   * **Replaces a pin with the same id rather than prepending a second one**,
+   * which a review found missing after M11b started using the *server's* id
+   * here. An upload's row id is the hash of its bytes, so re-uploading the same
+   * image returns the same id — and `feed-wall.tsx` concatenates the session
+   * pins onto the feed without deduplicating, so two pins sharing an id meant
+   * duplicate React keys and the same tile twice.
+   *
+   * The old object URL is revoked on replacement: the two pins are the same
+   * image, so keeping both blobs alive would hold decoded pixels for nothing.
+   */
   add: (pin: Pin) => {
-    uploads = [pin, ...uploads];
+    const existing = uploads.find((held) => held.id === pin.id);
+    if (existing) {
+      /**
+       * Revoke only what the replacement does not also use. Comparing URLs
+       * rather than assuming they differ means re-adding the identical pin is
+       * harmless, which matters because this is now called with an id the
+       * server chose and callers can reasonably retry.
+       */
+      const keeping = new Set(
+        Object.values(pin.images).map((variant) => variant.url),
+      );
+      for (const variant of Object.values(existing.images)) {
+        if (!keeping.has(variant.url)) URL.revokeObjectURL(variant.url);
+      }
+    }
+    uploads = [pin, ...uploads.filter((held) => held.id !== pin.id)];
+    publish();
+  },
+
+  /**
+   * Forget one upload, revoking the object URL it held (M11b).
+   *
+   * **Added because deletion needed it**, and it is the one invalidation the
+   * server cannot perform: a row is gone from Postgres and from every feed
+   * query, but this store is in a tab's memory and would keep drawing the tile
+   * until the tab closed.
+   *
+   * Idempotent — a pin that is not here is not an error, which matters because
+   * the delete succeeds whether or not the optimistic tile was ever added.
+   */
+  remove: (pinId: string) => {
+    const going = uploads.filter((pin) => pin.id === pinId);
+    if (going.length === 0) return;
+
+    for (const pin of going) {
+      for (const variant of Object.values(pin.images)) {
+        URL.revokeObjectURL(variant.url);
+      }
+    }
+    uploads = uploads.filter((pin) => pin.id !== pinId);
     publish();
   },
 

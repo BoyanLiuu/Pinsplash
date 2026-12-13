@@ -42,16 +42,26 @@ const PhotoForParams = async ({
   const pinId = decodeURIComponent(id);
 
   /**
-   * An upload is answered in the browser, not here (M8c).
+   * **Ask the database first, and only fall back to the browser.**
    *
-   * The server has no row for it — it is a variable in one tab — so asking
-   * `getPhotoView` would always miss and render "not here" for an image the
-   * reader can see in the feed behind this page. The branch is on the id
-   * prefix, which is the only thing the server has.
+   * At M8c this was `if (isUploadId(pinId)) return <UploadDetail …>` — the
+   * prefix was reliable because an upload existed *only* in one tab, so the
+   * server could never have a row for it.
+   *
+   * **M11a made that false and a review caught the consequence.** A persisted
+   * upload's row id is `upload:<hash>`, so the prefix test sent every stored
+   * upload to the session-only view: *"That upload is gone"* for anyone who
+   * reloaded, and for every other reader. It also made `DeleteUpload`
+   * unreachable, because that control lives in `PhotoDetail` — M11b's whole
+   * feature, behind a branch that could never be taken.
+   *
+   * So the prefix no longer answers "is this in the database"; only the
+   * database does. A row means the full detail view; no row plus an upload id
+   * means it is this session's or nobody's, which is what `UploadDetail` is
+   * for.
    */
-  if (isUploadId(pinId)) return <UploadDetail pinId={pinId} />;
-
   const photo = await getPhotoView(pinId);
+  if (!photo && isUploadId(pinId)) return <UploadDetail pinId={pinId} />;
   // A shared link outlives the library it was shared from, so an unknown id is
   // an ordinary outcome rather than an error — and it is *rendered*, not thrown.
   // `notFound()` is unavailable to the overlay route (`missing-photo.tsx` has

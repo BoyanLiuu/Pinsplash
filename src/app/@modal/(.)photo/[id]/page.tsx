@@ -76,8 +76,16 @@ const OverlayForParams = async ({
   const { id } = await params;
   const pinId = decodeURIComponent(id);
 
-  // An upload is answered in the browser (M8c) — see the cold page for why.
-  if (isUploadId(pinId)) {
+  /**
+   * **The database decides, not the prefix** — the same correction the cold
+   * page carries, and for the same reason: since M11a an upload's row id is
+   * `upload:<hash>`, so branching on the prefix sent every *persisted* upload
+   * to the session-only view and hid M11b's Delete control behind a branch that
+   * could never be taken.
+   */
+  const photo = await getPhotoView(pinId);
+
+  if (!photo && isUploadId(pinId)) {
     return (
       <>
         <OverlayName title="Your upload" />
@@ -85,8 +93,6 @@ const OverlayForParams = async ({
       </>
     );
   }
-
-  const photo = await getPhotoView(pinId);
 
   // Rendered, never thrown — see `missing-photo.tsx`. The reader keeps the feed
   // behind this panel, and closing it returns them to it.

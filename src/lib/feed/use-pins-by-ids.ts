@@ -11,7 +11,6 @@ import {
 } from "@/lib/feed/fetch-page";
 import { MAX_PAGE_SIZE } from "@/lib/feed/page-limits";
 import type { Pin } from "@/lib/feed/pin";
-import { isUploadId } from "@/lib/uploads/id";
 import { useUploads } from "@/lib/uploads/session";
 
 /**
@@ -60,13 +59,32 @@ export const usePinsByIds = (ids: readonly string[] | null) => {
    */
   const uploads = useUploads();
 
-  /** The request's own list: deduplicated, sorted, and library-only. */
+  /**
+   * The request's own list: deduplicated, sorted, and minus anything this
+   * session already holds locally.
+   *
+   * **Filtered by what the session store has, not by the id's prefix.** It used
+   * to drop every `upload:` id, which was right when an upload existed only in
+   * a tab. Since M11a an upload is a row like any other, so the prefix filter
+   * silently excluded persisted uploads from every id lookup — a liked or
+   * boarded upload would stop resolving after a reload and simply vanish from
+   * `/likes` and from its board. A review caught it as pre-existing code that
+   * this milestone made live.
+   *
+   * Asking the store is the question that was always meant: *do I already have
+   * this one locally?* A session pin needs no request; a persisted row does.
+   */
+  const localIds = useMemo(
+    () => new Set((uploads ?? []).map((pin) => pin.id)),
+    [uploads],
+  );
+
   const wanted = useMemo(
     () =>
       ids === null
         ? null
-        : [...new Set(ids)].filter((id) => !isUploadId(id)).sort(),
-    [ids],
+        : [...new Set(ids)].filter((id) => !localIds.has(id)).sort(),
+    [ids, localIds],
   );
 
   // A primitive, because a key built from an array is a new identity on every

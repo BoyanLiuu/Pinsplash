@@ -6,6 +6,7 @@ import {
   choose,
   solidPng,
 } from "./helpers/image";
+import { mockUploadFlow } from "./helpers/upload-network";
 
 /**
  * What the upload form refuses, and what it says (M8c).
@@ -24,6 +25,7 @@ import {
 const WIDTH = 1200;
 
 const open = async (page: Page) => {
+  await mockUploadFlow(page);
   await blockLibraryImages(page);
   await page.setViewportSize({ width: WIDTH, height: 900 });
   await page.goto("/upload");
@@ -32,11 +34,22 @@ const open = async (page: Page) => {
 test("the page says what will happen to the file before one is chosen", async ({
   page,
 }) => {
-  // The limit, stated in advance rather than discovered. A reader who loses an
-  // upload to a reload they were not warned about is right to call it a bug.
+  /**
+   * **What happens to the file, stated in advance rather than discovered.**
+   *
+   * This asserted *"not sent anywhere"* and *"forgets it when you reload"*,
+   * which were true at M8c and which M11a made false — and a review found the
+   * spec was holding the stale copy in place. It was a privacy promise about
+   * bytes that are now published to a public feed and a public CDN, which is
+   * the worst thing on this page to be wrong about.
+   *
+   * The three facts that replaced it: it is published, the original stays on
+   * the device, and removal is possible but not retroactive.
+   */
   await open(page);
-  await expect(page.getByText(/not sent anywhere/)).toBeVisible();
-  await expect(page.getByText(/forgets it when you reload/)).toBeVisible();
+  await expect(page.getByText(/published to the public feed/)).toBeVisible();
+  await expect(page.getByText(/never leaves this device/)).toBeVisible();
+  await expect(page.getByText(/delete it later/)).toBeVisible();
 });
 
 test("submission is blocked until the image has alt text", async ({ page }) => {

@@ -1,4 +1,5 @@
 import { DetailImage } from "@/components/detail-image";
+import { DeleteUpload } from "@/components/delete-upload";
 import { LikeButton } from "@/components/like-button";
 import Link from "next/link";
 
@@ -124,6 +125,10 @@ export const PhotoDetail = ({
           <LikeButton pinId={pin.id} alt={pin.altText} className="detail-like">
             <span className="text-sm font-medium">Like</span>
           </LikeButton>
+          {/* Renders nothing unless this upload is the reader's own, and
+              nothing while that is still unknown — `delete-upload.tsx` says why
+              absent beats disabled for a destructive control. */}
+          <DeleteUpload pinId={pin.id} altText={pin.altText} />
           <DownloadMenu pin={pin} className="detail-download">
             Download
           </DownloadMenu>

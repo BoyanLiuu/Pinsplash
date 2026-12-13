@@ -19,7 +19,9 @@ import {
   checkFile,
   measureImage,
 } from "@/lib/uploads/read-file";
-import { newUploadId, uploadSession, uploadToPin } from "@/lib/uploads/session";
+import { uploadSession, uploadToPin } from "@/lib/uploads/session";
+import type { UploadStep } from "@/lib/uploads/upload";
+import { UploadStepFailed, uploadImage } from "@/lib/uploads/upload";
 import { MAX_TAGS, normaliseTags } from "@/lib/uploads/tags";
 
 /**
@@ -40,17 +42,43 @@ import { MAX_TAGS, normaliseTags } from "@/lib/uploads/tags";
  * could create an image nobody using a screen reader can identify. It is the
  * first field rather than the last for the same reason.
  */
+/**
+ * What to call each step when it fails, in words a reader can act on.
+ *
+ * Deliberately not the internal step names: `presign` means nothing to anybody,
+ * and the reader's question is always the same — is this my file, my account, or
+ * the service?
+ */
+const STEP_LABEL: Record<UploadStep, string> = {
+  encode: "Could not prepare that image.",
+  presign: "Could not start the upload.",
+  transfer: "The upload did not finish.",
+  complete: "The image uploaded but could not be saved.",
+};
+
 export const UploadView = () => {
   const router = useRouter();
 
   /**
-   * The measured image, or nothing chosen yet.
+   * The measured image and the file it came from, or nothing chosen yet.
    *
-   * **`Measured`, not `{ file, measured }`.** The `File` had no reader, and
-   * holding one in state on the single screen whose job is controlling a blob's
-   * lifetime is the wrong kind of accident to leave lying about.
+   * **The `File` is held now, which it deliberately was not at M8c.** That
+   * comment read: *"`Measured`, not `{ file, measured }` — the `File` had no
+   * reader, and holding one in state on the single screen whose job is
+   * controlling a blob's lifetime is the wrong kind of accident to leave lying
+   * about."* The caution was right and the premise expired: `encode.ts` reads
+   * it, because the bytes that go to S3 are a re-encode of the original rather
+   * than the original itself.
+   *
+   * The lifetime worry it was guarding against is unchanged, and `held` below is
+   * still the thing that answers it — a `File` is a handle, not decoded pixels,
+   * so it is the object URL that costs memory and the object URL that is
+   * tracked.
    */
-  const [chosen, setChosen] = useState<Measured | null>(null);
+  const [chosen, setChosen] = useState<{
+    file: File;
+    measured: Measured;
+  } | null>(null);
   const [rejection, setRejection] = useState<FileRejection | null>(null);
   const [reading, setReading] = useState(false);
   /**
@@ -61,6 +89,19 @@ export const UploadView = () => {
    * again under a different id, sharing one object URL. A review caught it.
    */
   const [adding, setAdding] = useState(false);
+
+  /**
+   * How far the transfer has got, and what went wrong if it did.
+   *
+   * **`null` progress means "not uploading"**, which is a different state from
+   * `0` — at zero the bar is drawn and empty, which is what a reader on a slow
+   * connection should see while the first bytes leave.
+   */
+  const [progress, setProgress] = useState<number | null>(null);
+  const [failure, setFailure] = useState<{
+    step: UploadStep;
+    message: string;
+  } | null>(null);
 
   /**
    * The object URL this page is holding, and whether a pin took it.
@@ -78,8 +119,23 @@ export const UploadView = () => {
   // is expressed by forgetting it here, which collapses the compound condition
   // a review pointed at: there is exactly one question, and it is "is this page
   // still responsible for a URL".
+  /**
+   * **Whether this page is still on screen**, read by the upload's callbacks.
+   *
+   * A review found what happens without it: leaving the page mid-upload revokes
+   * the object URL, and the still-running success path then hands that revoked
+   * URL to a session pin — a permanently broken tile in the feed — and calls
+   * `router.push("/")` from an unmounted component, yanking the reader off
+   * whatever page they had navigated to. The upload itself was never cancelled.
+   *
+   * A ref rather than state because the callbacks need the value *after* the
+   * component is gone, which is exactly when state is unavailable.
+   */
+  const mounted = useRef(true);
+
   useEffect(
     () => () => {
+      mounted.current = false;
       if (held.current !== null) URL.revokeObjectURL(held.current);
     },
     [],
@@ -113,7 +169,7 @@ export const UploadView = () => {
 
     setRejection(null);
     held.current = read.value.url;
-    setChosen(read.value);
+    setChosen({ file, measured: read.value });
     // Every setter here is stable by React's contract and `held` is a ref, so
     // this closes over nothing that changes.
   }, []);
@@ -150,30 +206,46 @@ export const UploadView = () => {
     <div className="max-w-2xl py-6">
       <h1 className="text-2xl font-semibold">Upload your artwork</h1>
       {/**
-       * **The limit, said once and in advance.** Nothing is stored anywhere:
-       * the file never leaves this browser and the feed forgets it on reload.
-       * A reader who finds that out by losing something would be right to call
-       * it a bug; a reader told first is being shown a prototype.
+       * **What happens to the file, said once and in advance.**
+       *
+       * This copy read *"Your artwork stays in this browser — it is not sent
+       * anywhere, and the feed forgets it when you reload"*, which was true at
+       * M8c and is **false as of M11a**. A review caught it, and it is the worst
+       * kind of stale copy: a privacy promise about bytes that are now
+       * published to a public feed and a public CDN. Someone could have
+       * uploaded something private on the strength of that sentence.
+       *
+       * So it says the three things that are now true, in the order that
+       * matters to a reader deciding whether to press the button: it is
+       * published, the original does not leave the device, and it can be
+       * removed afterwards — with the honest caveat that removal is not
+       * retroactive, because the CDN caches for a year and we do not
+       * invalidate.
        */}
       <p className="mt-2 text-sm text-muted-foreground">
-        Your artwork stays in this browser — it is not sent anywhere, and the
-        feed forgets it when you reload. Storing uploads for real comes next.
+        Your artwork is published to the public feed, so anyone can see it. The
+        original never leaves this device — your browser makes a smaller copy,
+        without the location and camera data — and you can delete it later,
+        though copies already sent to the image CDN may be served for a while
+        afterwards.
       </p>
 
       {/**
        * **The one surface in this app that needs JavaScript.** M1's promise is
        * that the *feed* works without it — `first-paint-no-js.spec.ts` checks
        * every tile's position with scripting off — and that promise holds
-       * because the wall is server-rendered. Reading a file, measuring it and
-       * putting it in a list are all browser work with no server behind them,
-       * so with scripting off this page can only be honest about it. Said in
-       * `<noscript>` rather than detected, which cannot be wrong.
+       * because the wall is server-rendered. Reading a file, re-encoding it and
+       * uploading it with progress are all browser work, so with scripting off
+       * this page can only be honest about it. Said in `<noscript>` rather than
+       * detected, which cannot be wrong.
+       *
+       * The old wording claimed "nothing is sent to a server", which M11a made
+       * false — see the paragraph above.
        */}
       <noscript>
         <p className="mt-4 text-sm font-medium">
-          Uploading needs JavaScript: the image is read and measured in your
-          browser, and nothing is sent to a server. The rest of Pinsplash works
-          without it.
+          Uploading needs JavaScript: your browser reads the image, makes a
+          smaller copy and uploads that. The rest of Pinsplash works without it.
         </p>
       </noscript>
 
@@ -183,36 +255,108 @@ export const UploadView = () => {
         </Alert>
       )}
 
+      {failure === null ? null : (
+        <Alert variant="destructive" className="mt-4">
+          {/**
+           * **Which step failed, in the reader's words.** The three steps fail
+           * for unrelated reasons — a rate limit, a body S3 refused, a
+           * verification that rejected the bytes — and "upload failed" leaves
+           * nobody knowing whether to retry, choose a smaller file, or wait.
+           *
+           * The file and the typed text are still here, so retrying is pressing
+           * the button again rather than starting over.
+           */}
+          <strong>{STEP_LABEL[failure.step]}</strong> {failure.message}
+        </Alert>
+      )}
+
       {chosen === null ? (
         <DropZone accept={ACCEPT_ATTRIBUTE} busy={reading} onFile={take} />
       ) : (
         <UploadForm
-          measured={chosen}
+          measured={chosen.measured}
+          progress={progress}
           onCancel={() => {
-            URL.revokeObjectURL(chosen.url);
+            URL.revokeObjectURL(chosen.measured.url);
             held.current = null;
             setChosen(null);
             setRejection(null);
+            setFailure(null);
           }}
           submitting={adding}
-          onSubmit={({ altText, title, tags }) => {
+          onSubmit={async ({ altText, title, tags }) => {
             if (adding) return;
             setAdding(true);
-            // The pin owns the URL from here; forgetting it is what stops the
-            // unmount revoking an image the feed is still drawing.
-            held.current = null;
-            uploadSession.add(
-              uploadToPin({
-                id: newUploadId(),
-                measured: chosen,
-                altText,
-                title,
-                tags,
-              }),
-            );
-            // To the feed, because seeing it arrive as the first tile is the
-            // whole point of the step. The detail page is one click away.
-            router.push("/");
+            setFailure(null);
+            setProgress(0);
+
+            try {
+              const { pinId } = await uploadImage(
+                {
+                  file: chosen.file,
+                  altText,
+                  title,
+                  tags,
+                  dominantColor: chosen.measured.dominantColor,
+                },
+                (fraction) => {
+                  if (mounted.current) setProgress(fraction);
+                },
+              );
+
+              /**
+               * **The upload finished after the reader left.** The row and the
+               * object exist — the server's work is done and correct — but this
+               * page's object URL has already been revoked by the unmount, so
+               * adding a session pin would put a broken tile in the feed, and
+               * navigating would move a reader who has gone somewhere else.
+               *
+               * Doing nothing is right: the image is in the library, and the
+               * next feed page that includes it will show it from the CDN.
+               */
+              if (!mounted.current) return;
+
+              /**
+               * **The session tile carries the *server's* id.** M8c minted its
+               * own with `newUploadId()`, which was right when nothing was
+               * persisted; now the row exists, and using its id means the
+               * store's merge-by-id dedupes the optimistic tile against the real
+               * row as soon as a feed page includes it. No "drop this one" call
+               * and no window where the same image is on screen twice.
+               *
+               * The store still earns its place: feed pages are cached for an
+               * hour, so without it a reader would upload an image and not see
+               * it.
+               */
+              held.current = null;
+              uploadSession.add(
+                uploadToPin({
+                  id: pinId,
+                  measured: chosen.measured,
+                  altText,
+                  title,
+                  tags,
+                }),
+              );
+
+              // To the feed, because seeing it arrive as the first tile is the
+              // whole point of the step. The detail page is one click away.
+              router.push("/");
+            } catch (error: unknown) {
+              /**
+               * **The file is kept.** Everything the reader provided is still in
+               * state, so the remedy is pressing the button again — which is the
+               * difference between a failure and losing their work.
+               */
+              if (!mounted.current) return;
+              setProgress(null);
+              setAdding(false);
+              setFailure(
+                error instanceof UploadStepFailed
+                  ? { step: error.step, message: error.message }
+                  : { step: "complete", message: "something went wrong" },
+              );
+            }
           }}
         />
       )}
@@ -289,13 +433,20 @@ const DropZone = ({
 };
 
 const UploadForm = ({
+  progress,
   measured,
   submitting,
   onCancel,
   onSubmit,
 }: {
   measured: Measured;
-  /** True once the image has been added and the navigation is in flight. */
+  /**
+   * How much of the transfer has left the device, or `null` when no upload is
+   * running. `0` is a real value — an empty bar is what a reader on a slow
+   * connection should see while the first bytes go.
+   */
+  progress: number | null;
+  /** True once the upload has started and until it fails or navigates away. */
   submitting: boolean;
   onCancel: () => void;
   onSubmit: (values: {
@@ -309,6 +460,7 @@ const UploadForm = ({
   const tagsId = useId();
   const tagsHintId = useId();
   const altHintId = useId();
+  const progressId = useId();
 
   const [altText, setAltText] = useState("");
   const [title, setTitle] = useState("");
@@ -427,12 +579,45 @@ const UploadForm = ({
           </p>
         </div>
 
+        {progress === null ? null : (
+          /**
+           * **A real `<progress>`, not a styled div.** It is announced as a
+           * progress indicator and reports its value without an `aria-*`
+           * attribute to keep in sync — and `XMLHttpRequest`'s
+           * `upload.onprogress` is the only way to know the value at all, which
+           * is why `upload.ts` uses XHR for the transfer and `fetch` for
+           * everything else.
+           *
+           * The label says what is happening rather than a percentage, because
+           * the number is already in the element.
+           */
+          <div className="space-y-1">
+            <label
+              htmlFor={progressId}
+              className="text-sm text-muted-foreground"
+            >
+              {progress < 1 ? "Uploading…" : "Saving…"}
+            </label>
+            <progress
+              id={progressId}
+              max={1}
+              value={progress}
+              className="block h-2 w-full"
+            />
+          </div>
+        )}
+
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={submitting}
+          >
             Choose another
           </Button>
           <Button type="submit" disabled={!described || submitting}>
-            Add to the feed
+            {submitting ? "Adding…" : "Add to the feed"}
           </Button>
         </div>
       </div>

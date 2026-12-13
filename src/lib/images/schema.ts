@@ -44,6 +44,15 @@ export const completeUploadSchema = z.object({
   altText: z.string().trim().min(1, "alt text is required").max(500),
 
   /**
+   * The optional title, which **was silently dropped** until a review found it:
+   * the form collects it, the optimistic tile shows it, and nothing sent it —
+   * so it vanished the moment the real row replaced the session one. The column
+   * is nullable, so an empty one stays empty rather than being filled with the
+   * alt text.
+   */
+  title: z.string().trim().max(100).optional(),
+
+  /**
    * **Taken from the client, and the only such value.** The dominant colour
    * needs pixels, and the browser already has the decoded image on a canvas for
    * M8c's preview. It is cosmetic — a wrong one is an ugly placeholder, never

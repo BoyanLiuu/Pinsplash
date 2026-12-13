@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { TEAL_PNG, blockLibraryImages, choose } from "./helpers/image";
 import { waitForWall } from "./helpers/wall";
+import { mockUploadFlow } from "./helpers/upload-network";
 
 /**
  * An upload's own detail view (M8c).
@@ -24,6 +25,7 @@ const WIDTH = 1200;
 const ALT = "A flat field of teal, made by hand for a test";
 
 const upload = async (page: Page) => {
+  await mockUploadFlow(page);
   await blockLibraryImages(page);
   await page.setViewportSize({ width: WIDTH, height: 900 });
   await page.goto("/upload");

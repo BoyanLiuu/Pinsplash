@@ -71,6 +71,8 @@ export type NewUpload = {
   height: number;
   dominantColor: string;
   altText: string;
+  /** Optional; the column is nullable and an empty title stays empty. */
+  title: string | null;
   tags: string[];
   cdnKey: string;
 };
@@ -165,7 +167,7 @@ export const insertUpload = async (
     )
     VALUES (
       ${upload.id}, 'upload', ${ownerId}, ${upload.width}, ${upload.height},
-      ${upload.dominantColor}, ${upload.altText}, ${upload.altText},
+      ${upload.dominantColor}, ${upload.altText}, ${upload.title},
       ${`/photo/${upload.id}`},
       ${orientationFor(upload.width, upload.height)},
       ${colorBucketFor(upload.dominantColor)},

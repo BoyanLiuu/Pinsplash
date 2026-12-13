@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     return json({ error: parsed.error.issues[0]?.message ?? "bad body" }, 400);
   }
 
-  const { objectKey, altText, dominantColor, tags } = parsed.data;
+  const { objectKey, altText, title, dominantColor, tags } = parsed.data;
 
   /**
    * **The prefix is checked here, before anything can act on this key.**
@@ -92,6 +92,7 @@ export async function POST(request: Request) {
         height: verified.height,
         dominantColor,
         altText,
+        title: title && title.length > 0 ? title : null,
         tags,
         cdnKey,
       });
