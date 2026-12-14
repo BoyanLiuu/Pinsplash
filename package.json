@@ -21,6 +21,7 @@
     "fixtures:build": "tsx scripts/build-fixtures.mts",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm infra:typecheck && pnpm infra:test && pnpm infra:synth",
     "db:ingest": "tsx scripts/ingest-aic.ts",
+    "publish:variants": "tsx scripts/publish-aic-variants.ts",
     "infra:synth": "pnpm --dir infrastructure run synth",
     "infra:test": "pnpm --dir infrastructure run test",
     "infra:typecheck": "pnpm --dir infrastructure run typecheck"
@@ -68,6 +69,7 @@
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "shadcn": "^4.24.1",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

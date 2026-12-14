@@ -80,16 +80,58 @@ fetchable, and the cache policy's one-year `minTtl` would keep the edge serving
 one long after the `pending/` lifecycle rule deleted it from S3. **Deleting from
 S3 does not evict CloudFront.**
 
-## Re-encoding the ladder needs an invalidation
+## Re-encoding the ladder does not need an invalidation
 
-The content hash in a key is of the **source artwork**, not of the encoded
-variant. So "a new image is a new URL" holds; "our output can never change" does
-not. Re-encoding the same artworks with different `sharp` settings writes
-different bytes under the same keys, and a one-year `immutable` lifetime will
-serve the old ones. Re-encoding is therefore a deliberate act that needs a
-CloudFront invalidation — the one case where the "never invalidate" rule is
-suspended. M12 owns the key shape and could include the variant's own hash,
-which would remove this caveat entirely.
+**This section said the opposite until M12, and the caveat it described is
+gone.** The key's hash covers everything the output is a function of — the source
+bytes, the row's `width` and `height`, and `LADDER_VERSION` in
+`scripts/lib/ladder.ts`. So "different bytes are a different URL" holds without
+qualification, and nothing ever overwrites an object served `max-age=31536000,
+immutable`.
+
+Two consequences for whoever runs this:
+
+- **Changing `sharp` settings means bumping `LADDER_VERSION`**, not running an
+  invalidation. New settings land on new keys; the old objects stop being
+  referenced. Forgetting the bump is the failure mode, and it is a loud one —
+  the republished bytes go to the same keys and the old variants keep being
+  served, exactly as before.
+- **A corrected artwork is republished, not overwritten.** `pnpm db:ingest` nulls
+  `cdn_key` when a row's `width` or `height` changes (see
+  `scripts/lib/ingest-columns.ts`), because the ladder's rung heights are
+  computed from both. The publish script then rebuilds under a new prefix.
+
+### Orphaned objects
+
+Anything that changes the hash leaves the previous eight objects behind with
+nothing pointing at them. **No lifecycle rule reaps them.** The bucket has an
+abort rule for incomplete multipart uploads and an expiry on `pending/`;
+`images/` has none, deliberately — a published object has to live, and age alone
+cannot tell an orphan from a popular artwork.
+
+Clear them by listing the prefix and subtracting what the database still
+references:
+
+```bash
+# Every published prefix the database points at.
+psql "$DATABASE_URL" -At -c \
+  'SELECT "cdn_key" FROM pinsplash.photos WHERE "cdn_key" IS NOT NULL' \
+  | sort > /tmp/referenced.txt
+
+# Every prefix in the bucket.
+aws s3 ls "s3://$S3_IMAGE_BUCKET_NAME/images/" \
+  | awk '{print "images/" $2}' | tr -d / | sed 's|^|images/|' \
+  | sort > /tmp/present.txt
+
+# The difference is the orphans. READ IT BEFORE DELETING ANYTHING.
+comm -13 /tmp/referenced.txt /tmp/present.txt
+```
+
+Delete only after reading that list, and only with the database reachable — an
+empty `referenced.txt` from a failed query would otherwise name the whole library
+as orphaned. At eight objects per _changed_ artwork this is a slow leak rather
+than a bill, so there is no hurry and no reason to automate it against live
+data.
 
 ## What costs money
 

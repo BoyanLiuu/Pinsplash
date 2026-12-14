@@ -29,6 +29,21 @@ export const rungs = (images: ImageSet): ImageVariant[] =>
  */
 
 /**
+ * One ladder as a `srcset` string.
+ *
+ * Split out at M12 for `<picture>`'s AVIF `<source>`, which needs this and none
+ * of `imageAttrs`'s other three values — it has no `src` of its own, and the
+ * intrinsic ratio comes from the `<img>` whichever source wins. Shared rather
+ * than copied so both formats describe their rungs identically: a `w` descriptor
+ * that disagreed between the two would make the browser choose the AVIF rung on
+ * the WebP's numbers.
+ */
+export const srcSetOf = (images: ImageSet): string =>
+  rungs(images)
+    .map((variant) => `${variant.url} ${variant.width}w`)
+    .join(", ");
+
+/**
  * Every attribute an `<img>` or a preload takes from a pin's ladder, together.
  *
  * One function because the four values are only correct *as a set*: `src` must
@@ -53,9 +68,7 @@ export const imageAttrs = (
   const fallback: ImageVariant = ladder[0];
   return {
     src: fallback.url,
-    srcSet: ladder
-      .map((variant) => `${variant.url} ${variant.width}w`)
-      .join(", "),
+    srcSet: srcSetOf(images),
     width: fallback.width,
     height: fallback.height,
   };

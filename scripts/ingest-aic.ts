@@ -5,6 +5,12 @@ import { TOPICS } from "../src/lib/feed/topics.ts";
 import type { PhotoRow } from "../src/lib/feed/pin.ts";
 
 import { gatherLibrary } from "./lib/aic.ts";
+import {
+  COLUMNS,
+  cdnKeyUpdate,
+  updatedColumns,
+  valuesOf,
+} from "./lib/ingest-columns.ts";
 
 /**
  * Fills `pinsplash.photos` and `pinsplash.tags` from the museum (M10).
@@ -47,53 +53,6 @@ const ARTWORKS_PER_TOPIC = 300;
  */
 const CHUNK = 200;
 
-const COLUMNS = [
-  "id",
-  "source",
-  "width",
-  "height",
-  "dominant_color",
-  "alt_text",
-  "title",
-  "creator_name",
-  "creator_url",
-  "source_url",
-  "aic_image_id",
-  "cdn_key",
-  "orientation",
-  "color_bucket",
-  "tags",
-  "date_display",
-  "medium",
-  "physical_dimensions",
-  "feed_rank",
-] as const;
-
-const valuesOf = (row: PhotoRow): unknown[] => [
-  row.id,
-  row.source,
-  row.width,
-  row.height,
-  row.dominantColor,
-  // `NOT NULL` in the database, and `altTextFor`'s fallback is the read path's
-  // answer — but a row with neither alt text nor a title never leaves the
-  // gatherer, so the title is always there to fall back to here.
-  row.altText ?? row.title,
-  row.title,
-  row.creatorName,
-  row.creatorUrl,
-  row.sourceUrl,
-  row.aicImageId,
-  row.cdnKey,
-  row.orientation,
-  row.colorBucket,
-  row.tags,
-  row.dateDisplay,
-  row.medium,
-  row.physicalDimensions,
-  row.feedRank,
-];
-
 const insertChunk = async (client: pg.Client, rows: PhotoRow[]) => {
   const params: unknown[] = [];
   const tuples = rows.map((row) => {
@@ -114,10 +73,16 @@ const insertChunk = async (client: pg.Client, rows: PhotoRow[]) => {
    * `views` and `downloads` are deliberately NOT in the update list. They are
    * activity *here* (Appendix D.1), and an ingest that reset them would quietly
    * erase the counters M10b increments.
+   *
+   * **`cdn_key` is not in it either, as of M12**, and leaving it in was a
+   * real bug — `scripts/lib/ingest-columns.ts` records what it would have
+   * cost and the rule the three exclusions share.
    */
-  const updates = COLUMNS.filter((column) => column !== "id")
-    .map((column) => `"${column}" = EXCLUDED."${column}"`)
-    .join(",\n    ");
+  const updates = [
+    ...updatedColumns().map((column) => `"${column}" = EXCLUDED."${column}"`),
+    // Kept unless the dimensions moved — see `cdnKeyUpdate`.
+    cdnKeyUpdate(),
+  ].join(",\n    ");
 
   await client.query(
     `INSERT INTO pinsplash.photos (${COLUMNS.map((c) => `"${c}"`).join(", ")})

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PhotoRow } from "@/lib/feed/pin";
 
@@ -118,5 +118,137 @@ describe("a row that cannot produce an image", () => {
     expect(() => resolveImages({ ...artworkRow, aicImageId: null })).toThrow(
       /aic:27992/,
     );
+  });
+});
+
+describe("an artwork the publish script has finished (M12)", () => {
+  /**
+   * **`cdn_key` is the switch, and it is per row.** The publish script writes it
+   * only after all eight variants are uploaded, so a 2 582-artwork run can be
+   * interrupted at any point and every row still resolves to files that exist —
+   * ours if it finished, the museum's if it did not.
+   */
+  const sha = "a".repeat(64);
+  const publishedRow: PhotoRow = {
+    ...artworkRow,
+    // The prefix the variants live under, not a single file's key.
+    cdnKey: `images/${sha}`,
+    width: 1686,
+    height: 1130,
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("CLOUDFRONT_BASE_URL", "https://cdn.test");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("serves our ladder, not the museum's", () => {
+    /**
+     * The two ladders share only their first rung, so this is the assertion
+     * that the branch was taken at all — `AIC_IIIF_WIDTHS` would give 400, 600
+     * and 843, every one of which our CDN answers with a 403.
+     */
+    const { images } = resolveImages(publishedRow);
+    expect(Object.keys(images)).toEqual(["236x", "474x", "736x", "1080x"]);
+    expect(images["474x"].url).toBe(`https://cdn.test/images/${sha}/474.webp`);
+  });
+
+  it("offers the same rungs in AVIF", () => {
+    /**
+     * **Both maps or neither**, because `<picture>` picks one `<source>` and
+     * then chooses within its `srcset` alone. An AVIF set missing a rung the
+     * WebP set has would make an AVIF browser fetch a larger file into a smaller
+     * slot — worse than having no AVIF at all. Measured at the smallest rung:
+     * 474.avif is 1 561 bytes where 236.webp is 660.
+     */
+    const { images, avifImages } = resolveImages(publishedRow);
+    expect(Object.keys(avifImages!)).toEqual(Object.keys(images));
+    expect(avifImages!["1080x"].url).toBe(
+      `https://cdn.test/images/${sha}/1080.avif`,
+    );
+    for (const key of Object.keys(images)) {
+      expect(avifImages![key].width).toBe(images[key].width);
+      expect(avifImages![key].height).toBe(images[key].height);
+    }
+  });
+
+  it("gives a narrow artwork its own width as the widest rung", () => {
+    /**
+     * **The trap `IMPLEMENTATION_PLAN.md` warns about, from the reading side.**
+     * `laddersUpTo(400, LADDER_WIDTHS)` is `[236]` — so without `laddersFor`
+     * this 400 px artwork would be advertised at 236 and nowhere else, and a
+     * browser filling a 474 px column would upscale a 236 px file. The museum
+     * renders 400 on request, so our CDN would be visibly worse for exactly
+     * these rows.
+     *
+     * It is safe only because `scripts/lib/ladder.ts` calls the same function:
+     * the 400 px file is advertised here because it was uploaded there.
+     */
+    const { images, avifImages } = resolveImages({
+      ...publishedRow,
+      width: 400,
+      height: 300,
+    });
+    expect(Object.keys(images)).toEqual(["236x", "400x"]);
+    expect(Object.keys(avifImages!)).toEqual(["236x", "400x"]);
+    expect(images["400x"].url).toBe(`https://cdn.test/images/${sha}/400.webp`);
+  });
+
+  it("stops at the ladder's cap, not the artwork's own size", () => {
+    /**
+     * The other direction, and the reason `laddersFor` tests which of the two
+     * cut the ladder short. 1080 is the widest column the layout ever asks for,
+     * so a 9310 px artwork stops there — a 9310 px rung would be a file the
+     * publish script would have had to write and no tile would ever request.
+     */
+    const { images } = resolveImages({
+      ...publishedRow,
+      width: 9310,
+      height: 6237,
+    });
+    expect(Object.keys(images)).toEqual(["236x", "474x", "736x", "1080x"]);
+  });
+
+  it("falls back to the museum when CLOUDFRONT_BASE_URL is unset", () => {
+    /**
+     * **A published row must not 500 the page.** Found by review: a developer
+     * pulling the shared database after a publish run has rows with a `cdn_key`
+     * and no CloudFront configuration, and `cdnBaseUrl()` throws — so every feed
+     * and detail page failed while a correct IIIF URL sat one branch below.
+     *
+     * The fallback is not a degraded mode: these rows rendered from the museum
+     * for the whole of phase 2.
+     */
+    vi.stubEnv("CLOUDFRONT_BASE_URL", "");
+    const { images, avifImages } = resolveImages(publishedRow);
+
+    expect(images["236x"].url).toContain("artic.edu");
+    expect(avifImages).toBeUndefined();
+  });
+
+  it("still throws for an upload, which has nowhere else to go", () => {
+    /**
+     * The other side of the same decision. An upload's bytes exist only on our
+     * CDN — there is no museum URL to fall back to — so an unset variable there
+     * is a misconfiguration worth failing on rather than hiding.
+     */
+    vi.stubEnv("CLOUDFRONT_BASE_URL", "");
+    expect(() =>
+      resolveImages({
+        ...artworkRow,
+        id: "upload:abc",
+        source: "upload",
+        aicImageId: null,
+        cdnKey: "images/abc/1080.webp",
+      }),
+    ).toThrow(/CLOUDFRONT_BASE_URL/);
+  });
+
+  it("falls back to the museum while cdn_key is null", () => {
+    const { images, avifImages } = resolveImages(artworkRow);
+    expect(images["400x"].url).toContain("artic.edu");
+    expect(avifImages).toBeUndefined();
   });
 });

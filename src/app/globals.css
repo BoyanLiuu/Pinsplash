@@ -321,6 +321,30 @@
  * *added* to something not yet visible, never removed from something the reader
  * can already see. A reader with no JavaScript keeps `"true"` throughout and
  * gets the browser's own behaviour: images appear as they arrive. */
+/* `<picture>` must not become a box (M12).
+ *
+ * **Without this, every AVIF-served tile loses its height.** `.tile-image` is
+ * `height: 100%`, and a percentage height resolves against the containing
+ * block — which `<picture>` becomes the moment it wraps the `<img>`. `<picture>`
+ * is `display: inline` with auto height, so `height: 100%` resolves to `auto`
+ * and the image sizes to its intrinsic pixels inside a tile the layout already
+ * reserved a different box for.
+ *
+ * `display: contents` removes the element from the box tree and promotes its
+ * children, so the `<img>` is laid out as `.tile-link`'s child exactly as it was
+ * before `<picture>` existed — which is why the no-AVIF path needed no change.
+ * It carries none of the accessibility cost `display: contents` has on elements
+ * with semantics: `<picture>` has none, it is a wrapper the browser reads for
+ * source selection and nothing else.
+ *
+ * This is the second time this stylesheet has recorded a structural break that
+ * no geometry test could see (the focus ring above is the first). A tile whose
+ * image is the wrong size is visible to a human instantly and to
+ * `tile-geometry.spec.ts` only if it measures the `<img>` rather than the tile. */
+.tile-link picture {
+  display: contents;
+}
+
 .tile-image {
   display: block;
   width: 100%;

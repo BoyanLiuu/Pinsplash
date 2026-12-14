@@ -13,7 +13,16 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     // `.tsx` as well as `.ts`: the component tests (keyboard order, the empty
     // search state) are `.test.tsx`. Playwright owns `tests/e2e`.
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    //
+    // **`scripts/` joined at M12.** The publish script's ladder builder and its
+    // resumability logic are the only code in this project that can lose 20 000
+    // objects or leave a row pointing at files that do not exist, and both are
+    // testable with no AWS at all — `sharp` is a devDependency and present here,
+    // so the tests run the real encoder rather than a mock of it.
+    include: [
+      "src/**/*.{test,spec}.{ts,tsx}",
+      "scripts/**/*.{test,spec}.{ts,tsx}",
+    ],
   },
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "src") },

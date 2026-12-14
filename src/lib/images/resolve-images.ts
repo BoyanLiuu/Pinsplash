@@ -1,8 +1,10 @@
 import type { ImageSet, PhotoRow, Pin } from "@/lib/feed/pin";
-import { imageEnv } from "@/lib/images/env";
+import { cdnBaseUrl, tryCdnBaseUrl } from "@/lib/images/env";
 
 import {
   AIC_IIIF_WIDTHS,
+  type LadderFormat,
+  laddersFor,
   laddersUpTo,
   variantHeight,
   widthKey,
@@ -56,21 +58,27 @@ export const AIC_ORIGIN = "https://www.artic.edu";
 export const IMAGE_REFERRER_POLICY = "no-referrer" as const;
 
 /**
- * One row's ladder, from the widths a source serves and how it spells a URL.
+ * One row's ladder, from its rungs and how a source spells a URL.
  *
- * The two sources differ only in those two things: the widths they will answer,
- * and the shape of the URL. Everything else — capping the ladder at the native
- * width, the `236x` keys, each rung's real height — is the same for both, and it
- * is the part that has to stay identical or `srcset` picks from wrong numbers.
- * So it lives here once rather than in two near-copies that can drift.
+ * The sources differ only in those two things: which widths exist, and the shape
+ * of the URL. Everything else — the `236x` keys, each rung's real height — is
+ * the same for all three, and it is the part that has to stay identical or
+ * `srcset` picks from wrong numbers. So it lives here once rather than in
+ * near-copies that can drift.
+ *
+ * **The caller caps the ladder, not this function.** It used to apply
+ * `laddersUpTo` itself, which was right while both sources shared that one rule.
+ * Our own CDN does not share it — `laddersFor` adds a native rung where
+ * `laddersUpTo` would leave an artwork capped below its own size — so a function
+ * that silently re-filtered would have quietly dropped that rung back out.
  */
 const imageSet = (
   row: PhotoRow,
-  widths: readonly number[],
+  rungs: readonly number[],
   urlFor: (width: number) => string,
 ): ImageSet => {
   const images: ImageSet = {};
-  for (const width of laddersUpTo(row.width, widths)) {
+  for (const width of rungs) {
     images[widthKey(width)] = {
       width,
       height: variantHeight(width, row.width, row.height),
@@ -127,13 +135,16 @@ export const resolveImages = (
       throw new Error(`Upload row ${row.id} has no cdnKey`);
     }
     /**
-     * `imageEnv()` is read here rather than imported at module scope, so a feed
-     * with no uploads in it never needs `CLOUDFRONT_BASE_URL` — which is what
-     * keeps every phase-1 test and `next build` working with none of the AWS
-     * configuration present. This module is server-only (checked: no `"use
-     * client"` file imports it), so `process.env` is really available.
+     * `cdnBaseUrl()` is read here rather than imported at module scope, so a
+     * feed with no CDN-served rows in it never needs `CLOUDFRONT_BASE_URL` —
+     * which is what keeps every phase-1 test and `next build` working with none
+     * of the AWS configuration present. This module is server-only (checked: no
+     * `"use client"` file imports it), so `process.env` is really available.
+     *
+     * It is `cdnBaseUrl()` rather than `imageEnv()` for a second reason: see
+     * that function. The read path needs one value, not five.
      */
-    const url = `${imageEnv().cdnBaseUrl}/${row.cdnKey}`;
+    const url = `${cdnBaseUrl()}/${row.cdnKey}`;
     return {
       images: {
         [widthKey(row.width)]: {
@@ -148,13 +159,55 @@ export const resolveImages = (
   if (!row.aicImageId) {
     throw new Error(`Artwork row ${row.id} has no aicImageId`);
   }
-  // M12 adds the `cdnKey` branch here, which serves our own pre-built ladder in
-  // WebP and AVIF. Until then — and for any artwork the publish script has not
-  // finished — the museum's server answers, so a half-finished publish shows a
-  // real image rather than a broken one.
+
+  /**
+   * **Our own CDN once the publish script has finished this row** (M12), and the
+   * museum's server until then.
+   *
+   * `cdn_key` is the switch, per row rather than per deploy, which is what makes
+   * a 2 582-artwork publish safe to interrupt: the script writes the key only
+   * after all eight variants are uploaded, so a row either has every file or
+   * points at IIIF. A half-finished run shows real images throughout — never a
+   * tile whose `srcset` names a file that was never written.
+   */
+  /**
+   * **`cdnBaseUrl()` throws when `CLOUDFRONT_BASE_URL` is unset, and a
+   * published row must not take the page down with it.**
+   *
+   * Found by review. A developer pulling the shared database after a publish run
+   * has rows with a `cdn_key` and no CloudFront configuration — `.env.example`
+   * carries the key but leaves it blank, since its value is a CDK output that
+   * does not exist until M14 deploys — and every feed and detail page would have
+   * thrown a 500 while a perfectly good IIIF URL sat one branch below.
+   *
+   * Falling back is right because the fallback is *correct*, not merely
+   * survivable: these rows render from the museum today and did so for the whole
+   * of phase 2. A misconfigured deploy is caught by the deploy, not by making
+   * every reader's page fail.
+   */
+  const cdnBase = row.cdnKey ? tryCdnBaseUrl() : null;
+
+  if (row.cdnKey && cdnBase) {
+    const prefix = row.cdnKey;
+    /**
+     * **`laddersFor`, not `laddersUpTo`** — the two differ in exactly the way
+     * this branch cares about, and its docblock in `widths.ts` is the
+     * explanation. The publish script calls the same function, so the widths
+     * advertised here are the widths that exist.
+     */
+    const rungs = laddersFor(row.width);
+    const urlFor = (format: LadderFormat) => (width: number) =>
+      `${cdnBase}/${prefix}/${width}.${format}`;
+
+    return {
+      images: imageSet(row, rungs, urlFor("webp")),
+      avifImages: imageSet(row, rungs, urlFor("avif")),
+    };
+  }
+
   const imageId = row.aicImageId;
   return {
-    images: imageSet(row, AIC_IIIF_WIDTHS, (width) =>
+    images: imageSet(row, laddersUpTo(row.width, AIC_IIIF_WIDTHS), (width) =>
       aicIiifUrl(imageId, width),
     ),
   };

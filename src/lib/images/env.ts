@@ -56,6 +56,65 @@ export type ImageEnv = {
   presignExpirySeconds: number;
 };
 
+/**
+ * Just the CDN's base URL, for the read path.
+ *
+ * **Separate from `imageEnv()` because the read path needs one of its five
+ * values and would fail on the other four.** `resolveImages` turns a `cdn_key`
+ * into a URL; that needs the distribution's hostname and nothing else — no
+ * bucket, no region, no upload limits. `imageEnv()` evaluates every `required()`
+ * eagerly, so reading it here would have made a feed page containing one
+ * published artwork throw unless `AWS_REGION` and `S3_IMAGE_BUCKET_NAME` were
+ * also set, for values it never reads.
+ *
+ * That is not a hypothetical: the configuration a *reader* needs and the
+ * configuration an *uploader* needs are different sets, and the smaller one
+ * belongs on the page every visitor loads. Found by the resolver's own tests,
+ * which had to stub three variables to assert one URL.
+ */
+export const cdnBaseUrl = (): string =>
+  required("CLOUDFRONT_BASE_URL").replace(/\/+$/, "");
+
+/**
+ * The CDN's base URL, or `null` when it is not configured.
+ *
+ * **For the one caller that has somewhere better to go.** `resolveImages` can
+ * serve a published artwork from the museum instead, which is what it did for
+ * the whole of phase 2 — so an unset `CLOUDFRONT_BASE_URL` there is a reason to
+ * take the other branch, not to throw a 500 at every reader. Every other caller
+ * has no fallback and should keep getting the exception.
+ *
+ * Deliberately not a silent default: it returns `null`, so the caller has to
+ * decide, and `cdnBaseUrl()` above still throws for the paths where there is no
+ * decision to make.
+ */
+export const tryCdnBaseUrl = (): string | null => {
+  const raw = process.env.CLOUDFRONT_BASE_URL;
+  if (raw === undefined || raw.trim() === "") return null;
+  /**
+   * **`.trim()` before the slash strip, matching `required()`.** A review found
+   * these had already drifted: `required()` trims and this did not, so a value
+   * padded with whitespace in a `.env` worked for uploads and produced
+   * `" https://d111.cloudfront.net/images/…"` for every published artwork — a
+   * URL that fails in a way the leading space makes almost invisible to read.
+   */
+  return raw.trim().replace(/\/+$/, "");
+};
+
+/**
+ * Just what it takes to put an object in the bucket.
+ *
+ * **The write path's half of the same split `cdnBaseUrl()` made for the read
+ * path.** The publish script uploads and never builds a URL, so demanding
+ * `CLOUDFRONT_BASE_URL` of it — which `imageEnv()` does, eagerly — fails a
+ * 43-minute run on a value it will not touch. `imageEnv()` remains for the
+ * routes that genuinely need all five.
+ */
+export const uploadEnv = (): Pick<ImageEnv, "region" | "bucket"> => ({
+  region: required("AWS_REGION"),
+  bucket: required("S3_IMAGE_BUCKET_NAME"),
+});
+
 export const imageEnv = (): ImageEnv => ({
   region: required("AWS_REGION"),
   bucket: required("S3_IMAGE_BUCKET_NAME"),
@@ -67,7 +126,7 @@ export const imageEnv = (): ImageEnv => ({
    * shows its Retry state for ever. The kind of bug that survives review
    * because the URL *looks* right.
    */
-  cdnBaseUrl: required("CLOUDFRONT_BASE_URL").replace(/\/+$/, ""),
+  cdnBaseUrl: cdnBaseUrl(),
 
   /**
    * 5 MB. The presigned POST enforces it as a `content-length-range` condition

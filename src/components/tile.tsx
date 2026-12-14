@@ -3,7 +3,7 @@ import { TileImage } from "@/components/tile-image";
 import type { StyleWithVars } from "@/lib/css-vars";
 import type { Pin } from "@/lib/feed/pin";
 import { photoHref } from "@/lib/feed/photo-href";
-import { imageAttrs } from "@/lib/images/srcset";
+import { imageAttrs, srcSetOf } from "@/lib/images/srcset";
 
 /**
  * One tile in the wall: positioned and sized entirely by CSS variables, holding
@@ -98,6 +98,12 @@ export const Tile = ({
             // tile is announced as just "link".
             alt={pin.altText}
             {...imageAttrs(pin.images)}
+            /**
+             * The AVIF ladder when this row has one — see `TileImage`. Built
+             * here rather than inside the tile so `imageAttrs` and `srcSetOf`
+             * stay the only two places a `srcset` string is assembled.
+             */
+            avifSrcSet={pin.avifImages ? srcSetOf(pin.avifImages) : undefined}
             eager={eager}
             sizes={sizes}
           />

@@ -41,15 +41,32 @@ test("downloads each of the first images exactly once", async ({ page }) => {
   ).toEqual([]);
 });
 
-test("every preload matches the img it is for, attribute for attribute", async ({
+test("every preload matches the source it is for, attribute for attribute", async ({
   page,
 }) => {
   // The direct version of the same check, which fails with a readable diff
   // rather than a request count. A browser whose cache hid the double download
   // would still fail this.
+  //
+  // **It compares against the element the browser will actually select from,
+  // which is not always the `<img>`** — corrected at M12, when a review found
+  // this guard had become inert for exactly the pins it most needed to cover.
+  //
+  // A published artwork renders `<picture><source type="image/avif">` over the
+  // `<img>`, and its preload carries the AVIF `srcset` with `type="image/avif"`
+  // so that a browser without AVIF skips it rather than downloading both
+  // formats (see `preload.ts`). Compared against the `<img>`, that correct
+  // markup reads as a mismatch — the preload names `.avif` URLs and the `<img>`
+  // names `.webp` — so this test would have failed on correct code the moment
+  // the first row was published, and passed meanwhile only because no fixture
+  // row has a `cdn_key`.
+  //
+  // The property worth holding is unchanged: the preload and the element the
+  // browser chooses from must offer the same `srcset` and the same `sizes`,
+  // because together those are the whole of the selection input.
   await gotoWall(page, 1200);
 
-  const { preloads, images } = await page.evaluate(() => ({
+  const { preloads, targets } = await page.evaluate(() => ({
     preloads: [
       ...document.querySelectorAll<HTMLLinkElement>(
         'link[rel="preload"][as="image"]',
@@ -57,20 +74,25 @@ test("every preload matches the img it is for, attribute for attribute", async (
     ].map((link) => ({
       srcSet: link.getAttribute("imagesrcset"),
       sizes: link.getAttribute("imagesizes"),
+      type: link.getAttribute("type"),
     })),
-    images: [...document.querySelectorAll<HTMLImageElement>(".tile-image")].map(
-      (image) => ({
-        srcSet: image.getAttribute("srcset"),
-        sizes: image.getAttribute("sizes"),
-      }),
-    ),
+    targets: [
+      ...document.querySelectorAll<HTMLImageElement>(".tile-image"),
+    ].map((image) => {
+      // The AVIF `<source>` when the tile has one, the `<img>` otherwise.
+      const source = image
+        .closest("picture")
+        ?.querySelector('source[type="image/avif"]');
+      return {
+        srcSet: (source ?? image).getAttribute("srcset"),
+        sizes: (source ?? image).getAttribute("sizes"),
+        type: source ? "image/avif" : null,
+      };
+    }),
   }));
 
   expect(preloads).toHaveLength(EAGER_TILES);
-  // The preloads are the first tiles, in feed order, with the same `srcset` and
-  // `sizes` — which together are the whole of the browser's selection input, so
-  // identical here means it cannot choose differently.
-  expect(preloads).toEqual(images.slice(0, EAGER_TILES));
+  expect(preloads).toEqual(targets.slice(0, EAGER_TILES));
 });
 
 test("warms the image origin from the head, before any img", async ({

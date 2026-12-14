@@ -193,6 +193,13 @@ export class ImageStorageStack extends Stack {
            * check an object it just wrote. **No `GET`**: delivery goes through
            * CloudFront, and allowing `GET` here would describe a path that
            * Block Public Access refuses anyway.
+           *
+           * **This block is not what lets the browser read an image**, and
+           * confusing the two cost M12 a review finding. S3's CORS rules govern
+           * requests made *directly to S3*; with Origin Access Control the
+           * browser never talks to S3, so a read's CORS comes from the
+           * distribution's ResponseHeadersPolicy (`corsBehavior`, below).
+           * Adding `GET` here would change nothing for a reader.
            */
           allowedMethods: [
             s3.HttpMethods.PUT,
@@ -282,6 +289,53 @@ export class ImageStorageStack extends Stack {
       {
         securityHeadersBehavior: {
           contentTypeOptions: { override: true },
+        },
+
+        /**
+         * **`Access-Control-Allow-Origin`, without which the Download control
+         * breaks for every artwork we serve.**
+         *
+         * Found in M12's second review pass. `use-download.ts` saves a file by
+         * `fetch`-ing it cross-origin and turning the response into a blob —
+         * deliberately, because a cross-origin `<a download>` is ignored by
+         * browsers and navigates instead. That read needs CORS. The museum's
+         * server sends `access-control-allow-origin: *` (probed), so downloads
+         * worked for the whole of phases 1 and 2; this distribution sent no
+         * such header, so the moment an artwork is published its Download
+         * button stops working. Already true for uploads, and M12 makes it the
+         * entire library's path.
+         *
+         * **The bucket's own `cors` block does not cover this.** S3's CORS
+         * rules apply to requests made *directly to S3*, and with Origin Access
+         * Control the browser never talks to S3 — CloudFront fetches
+         * server-side, and the browser's check is against CloudFront's response
+         * headers. The two are easy to confuse, which is why the bucket rule
+         * says "no GET" and was still not the reason GET had no CORS.
+         *
+         * **`*` rather than `appOrigins`, and that is a cache decision as much
+         * as a security one.** These objects are public-domain artwork on a
+         * public CDN: anyone can already fetch them with `curl`, so naming
+         * origins withholds nothing. What it would cost is the cache — an
+         * `Access-Control-Allow-Origin` that varies by request has to vary the
+         * cache key by `Origin` too, or CloudFront serves one origin's header
+         * to another from cache. That fragments every object into a copy per
+         * origin and works directly against N4's 90 % hit-rate target. The
+         * private bucket, the `pending/` deny and the presigned-POST conditions
+         * are what protect writes; this header only describes reads that are
+         * already public.
+         */
+        corsBehavior: {
+          accessControlAllowOrigins: ["*"],
+          accessControlAllowMethods: ["GET", "HEAD"],
+          /**
+           * `["*"]` rather than `[]`: CloudFormation rejects an empty item list
+           * (`expected minimum item count: 1`, caught by `cdk synth`'s own
+           * validation). A simple `GET` carries no headers needing preflight
+           * anyway, so this describes a request shape the app never makes.
+           */
+          accessControlAllowHeaders: ["*"],
+          accessControlAllowCredentials: false,
+          originOverride: true,
         },
       },
     );
@@ -398,8 +452,16 @@ export class ImageStorageStack extends Stack {
       ? undefined
       : new wafv2.CfnWebACL(this, "ImageWebAcl", {
           name: `${this.stackName}-images`,
+          /**
+           * **No parentheses.** CloudFormation validates a WebACL description
+           * against `^[a-zA-Z0-9=:#@/\-,.][…\s]+[…]{1,256}$`, which excludes
+           * `(` and `)` — so the original wording synthesised with a warning and
+           * would have failed the deploy it exists for. Pre-existing from M11
+           * and harmless only because the WAF is off by default; found while
+           * `cdk synth` was being read for M12's CORS change.
+           */
           description:
-            "Per-IP rate limit in front of the image distribution (cost control)",
+            "Per-IP rate limit in front of the image distribution - cost control",
           scope: "CLOUDFRONT",
           /** Nothing is blocked unless a rule says so. */
           defaultAction: { allow: {} },

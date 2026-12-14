@@ -26,7 +26,21 @@ describe("the sizes offered for a download", () => {
       const images = resolveImages(row).images;
       const sizes = downloadSizes(images);
 
-      expect(sizes.length, row.id).toBe(Object.keys(images).length);
+      /**
+       * **One entry per *name*, which is at most one per rung.** This asserted
+       * exact equality until M12, and passed only because every fixture row has
+       * `cdn_key: null` and so takes the IIIF branch, whose four widths land in
+       * four different bands. A published row at 744 px has rungs
+       * `[236, 474, 736, 744]` — four rungs, three names — and the dedupe is the
+       * correct behaviour there, so the equality was about to become a test that
+       * fails on right code.
+       */
+      expect(sizes.length, row.id).toBeLessThanOrEqual(
+        Object.keys(images).length,
+      );
+      expect(new Set(sizes.map((size) => size.name)).size, row.id).toBe(
+        sizes.length,
+      );
       for (const size of sizes) {
         expect(size.width, row.id).toBeLessThanOrEqual(row.width);
         // Every offered row is one of the pin's own variants, by URL — not a
@@ -104,5 +118,91 @@ describe("the sizes offered for a download", () => {
       expect(pixelSize(size)).toContain(decimal(size.width));
       expect(size.width).toBeLessThanOrEqual(FIXTURE_PINS[0].width);
     }
+  });
+});
+
+describe("the names cover both ladders, not just the one they were fitted to", () => {
+  /**
+   * **The regression this holds.** The boundaries were 250/450/650, fitted to
+   * the museum's widths. Our own ladder (236, 474, 736, 1080) came out as
+   * *Small, Large, Largest, Largest* — two identical labels and no Medium, on
+   * every published artwork. Nothing throws; the menu simply reads wrong, which
+   * is why only a test naming both rows catches it.
+   */
+  const named = (widths: readonly number[]) =>
+    downloadSizes(
+      Object.fromEntries(
+        widths.map((width) => [
+          `${width}x`,
+          { width, height: Math.round(width * 0.67), url: `/${width}` },
+        ]),
+      ),
+    ).map((size) => size.name);
+
+  it("names the museum's four widths distinctly", () => {
+    expect(named([236, 400, 600, 843])).toEqual([
+      "Small",
+      "Medium",
+      "Large",
+      "Largest",
+    ]);
+  });
+
+  it("names our own four widths distinctly", () => {
+    expect(named([236, 474, 736, 1080])).toEqual([
+      "Small",
+      "Medium",
+      "Large",
+      "Largest",
+    ]);
+  });
+});
+
+describe("no two entries offer the reader the same choice", () => {
+  /**
+   * **`laddersFor`'s appended native rung can share a band with the rung below
+   * it**, which a third review pass found: a 744 px artwork has rungs
+   * `[236, 474, 736, 744]`, both of the last two "Large". Nothing throws — the
+   * menu simply lists the same name twice, eight pixels apart.
+   */
+  const names = (widths: readonly number[]) =>
+    downloadSizes(
+      Object.fromEntries(
+        widths.map((width) => [
+          `${width}x`,
+          { width, height: Math.round(width * 0.67), url: `/${width}` },
+        ]),
+      ),
+    ).map((size) => size.name);
+
+  it.each([
+    ["a 240 px artwork", [236, 240]],
+    ["a 480 px artwork", [236, 474, 480]],
+    ["a 744 px artwork", [236, 474, 736, 744]],
+  ])("lists each name once for %s", (_label, widths) => {
+    const listed = names(widths);
+    expect(new Set(listed).size).toBe(listed.length);
+  });
+
+  it("keeps the wider rung of a pair", () => {
+    /**
+     * The two are a choice in name only, so the better file wins — a reader
+     * picking "Large" wants 744, not 736.
+     */
+    const sizes = downloadSizes(
+      Object.fromEntries(
+        [236, 474, 736, 744].map((width) => [
+          `${width}x`,
+          { width, height: width, url: `/${width}` },
+        ]),
+      ),
+    );
+    expect(sizes.find((size) => size.name === "Large")?.width).toBe(744);
+  });
+
+  it("still lists every distinct size for a full ladder", () => {
+    // The dedupe must not swallow a rung that genuinely has its own name.
+    expect(names([236, 474, 736, 1080])).toHaveLength(4);
+    expect(names([236, 400, 600, 843])).toHaveLength(4);
   });
 });

@@ -6,8 +6,16 @@
 # `onlyBuiltDependencies` here, now `allowBuilds`. Verify against the pnpm
 # version in use rather than from memory.
 #
-# `sharp` arrives at M12 for the publish script only, which runs on a developer's
-# machine; the deployed app never imports it, so it is left unbuilt here.
+# `sharp` is M12's, for the publish script only. It runs on a developer's machine
+# and **no route imports it**, so no Vercel function bundles it — but Vercel
+# installs devDependencies during a build, so its Linux binary has to resolve
+# there too.
+#
+# **That works because the lockfile already carries every platform** — 70
+# `@img/sharp-*` entries covering darwin and linux on arm64 and x64 — not because
+# of a `supportedArchitectures` key. An earlier version of this comment pointed at
+# one "below"; there is none, and a review caught the mismatch. If the deploy ever
+# fails on a missing binary, add it then rather than trusting this note.
 allowBuilds:
   # Prisma fetches its engine binaries in a postinstall (M9). `prisma generate`
   # works without them, but the CLI needs them for `migrate`, and a deploy that
@@ -16,7 +24,7 @@ allowBuilds:
   prisma: true
   "@prisma/client": true
   "@prisma/engines": true
-  sharp: false
+  sharp: true
   unrs-resolver: false
   esbuild: true
   # `core-js` arrived with the AWS SDK (M11a) and its postinstall only prints a

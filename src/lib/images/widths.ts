@@ -34,6 +34,22 @@ export const LADDER_WIDTHS = [236, 474, 736, 1080] as const;
 export const AIC_IIIF_WIDTHS = [236, 400, 600, 843] as const;
 
 /**
+ * The formats our own CDN holds each rung in (M12).
+ *
+ * **`webp` first because it is the fallback every browser can read**, and the
+ * order is what `<picture>` reads: the AVIF `<source>` is offered first and the
+ * WebP `<img>` is what a browser without AVIF falls back to.
+ *
+ * Here rather than beside the encoder, for the same reason as `laddersFor`:
+ * `resolve-images.ts` names these formats in every artwork URL it builds, and
+ * `scripts/lib/ladder.ts` imports `sharp`, which is a devDependency and a native
+ * libvips binding that no route may pull into a Vercel function. The names are
+ * app knowledge; only the encoding is the script's.
+ */
+export const LADDER_FORMATS = ["webp", "avif"] as const;
+export type LadderFormat = (typeof LADDER_FORMATS)[number];
+
+/**
  * The rungs that actually exist for an image this wide.
  *
  * **MEASURED.** The museum's IIIF server refuses to upscale: `aic:23004` is
@@ -58,6 +74,39 @@ export const laddersUpTo = (
 ): number[] => {
   const available = widths.filter((width) => width <= nativeWidth);
   return available.length > 0 ? available : [nativeWidth];
+};
+
+/**
+ * The rungs our own CDN holds for a source this wide (M12).
+ *
+ * **`laddersUpTo` with one addition, and the addition is the whole point.** Our
+ * CDN serves exactly the files the publish script uploaded, where IIIF renders
+ * any width asked of it — so the two differ in both directions:
+ *
+ * - *Too few.* `laddersUpTo(400, LADDER_WIDTHS)` is `[236]`: 474 and up all
+ *   exceed the source. A 400 px artwork would be published at 236 and nowhere
+ *   else, and a browser filling a wide column would upscale it — worse than what
+ *   IIIF serves that artwork today. The native width is appended so the widest
+ *   rung is the real image at its real size.
+ * - *Too many.* The fallback returns the native width when no rung fits, which
+ *   against our CDN would be a `srcset` entry for a file that exists only if the
+ *   publish script wrote it. It does, because it calls this function.
+ *
+ * **Only when the ladder was cut short by the source, never by the cap.** 1080
+ * is the widest column the layout ever asks for, so a 1686 px artwork stops at
+ * 1080 by design; appending 1686 there would publish a file no tile requests.
+ *
+ * It lives here, beside `laddersUpTo`, because `resolve-images.ts` and
+ * `scripts/lib/ladder.ts` must agree exactly: one advertises what the other
+ * uploads. Two copies agreeing today is not the same as two that cannot
+ * disagree — the trap `IMPLEMENTATION_PLAN.md` warns about under M12.
+ */
+export const laddersFor = (sourceWidth: number): number[] => {
+  const fitting = laddersUpTo(sourceWidth, LADDER_WIDTHS);
+  const widest = LADDER_WIDTHS[LADDER_WIDTHS.length - 1];
+  const largest = fitting[fitting.length - 1] ?? 0;
+  const truncatedBySource = largest < sourceWidth && sourceWidth < widest;
+  return truncatedBySource ? [...fitting, sourceWidth] : fitting;
 };
 
 /** The key a width takes in a pin's `images` map, e.g. `474x`. */

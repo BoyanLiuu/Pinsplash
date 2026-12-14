@@ -831,3 +831,67 @@ describe("the mistakes that would be silently wrong rather than loudly broken", 
     }
   });
 });
+
+describe("the distribution answers cross-origin reads", () => {
+  /**
+   * **Because the app saves a download by fetching it, not by linking it.**
+   *
+   * `use-download.ts` does a cross-origin `fetch` and turns the response into a
+   * blob, deliberately: a cross-origin `<a download>` is ignored by browsers and
+   * navigates instead. Without `Access-Control-Allow-Origin` on the response
+   * that read is blocked, so every published artwork's Download button fails —
+   * which is what M12's second review pass found, after the control had worked
+   * for two phases on the museum's server, which sends `*`.
+   *
+   * The bucket's own `cors` block is not this and cannot be: S3 CORS governs
+   * requests made directly to S3, and with Origin Access Control the browser
+   * never talks to S3 at all.
+   */
+  it("sends Access-Control-Allow-Origin on image responses", () => {
+    template.hasResourceProperties("AWS::CloudFront::ResponseHeadersPolicy", {
+      ResponseHeadersPolicyConfig: {
+        CorsConfig: {
+          AccessControlAllowOrigins: { Items: ["*"] },
+          AccessControlAllowMethods: { Items: ["GET", "HEAD"] },
+          AccessControlAllowCredentials: false,
+          OriginOverride: true,
+        },
+      },
+    });
+  });
+
+  it("keeps nosniff alongside it", () => {
+    /**
+     * Adding `corsBehavior` replaces the whole policy object, so this asserts
+     * the security header M11 put there did not fall out of it — the kind of
+     * loss a CORS fix makes easy and nothing else would notice.
+     */
+    template.hasResourceProperties("AWS::CloudFront::ResponseHeadersPolicy", {
+      ResponseHeadersPolicyConfig: {
+        SecurityHeadersConfig: {
+          ContentTypeOptions: { Override: true },
+        },
+      },
+    });
+  });
+
+  it("allows no write method through CORS", () => {
+    /**
+     * Reads are public; writes are not. A `PUT` or `POST` here would describe a
+     * path the presigned-POST conditions and the private bucket exist to be the
+     * only route for.
+     */
+    const policies = template.findResources(
+      "AWS::CloudFront::ResponseHeadersPolicy",
+    );
+    for (const policy of Object.values(policies)) {
+      const methods =
+        policy.Properties.ResponseHeadersPolicyConfig.CorsConfig
+          .AccessControlAllowMethods.Items;
+      expect(methods).not.toContain("PUT");
+      expect(methods).not.toContain("POST");
+      expect(methods).not.toContain("DELETE");
+      expect(methods).not.toContain("ALL");
+    }
+  });
+});

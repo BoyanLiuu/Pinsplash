@@ -41,6 +41,7 @@ export const TileImage = ({
   alt,
   src,
   srcSet,
+  avifSrcSet,
   width,
   height,
   eager,
@@ -51,6 +52,15 @@ export const TileImage = ({
   alt: string;
   src: string;
   srcSet: string;
+  /**
+   * The same ladder in AVIF, when our own CDN holds one (M12).
+   *
+   * Absent for an artwork the publish script has not reached — the museum's
+   * IIIF server serves JPEG only and negotiates no format — and absent for an
+   * upload, which has a single WebP rung. Both cases render the plain `<img>`,
+   * which is the whole reason `<picture>` degrades well.
+   */
+  avifSrcSet?: string;
   /** The fallback rung's real pixel size, for the intrinsic ratio. */
   width: number;
   height: number;
@@ -182,6 +192,56 @@ export const TileImage = ({
   // behind that resurrects it.
   useEffect(() => () => clearTimeout(retryTimer.current), []);
 
+  /**
+   * The `<img>`, built once and rendered either bare or inside `<picture>`.
+   *
+   * **One element, not two branches that each write one.** Everything the tile
+   * does — the reveal-after-decode `ref`, the retry `key`, `onError`, the
+   * referrer policy the museum's CDN requires — has to be identical whichever
+   * wrapper it ends up in, and two copies of forty lines is how one of them
+   * quietly loses an attribute.
+   *
+   * A plain `<img>`, not `next/image`: that would route every tile through
+   * Vercel's optimiser, which is the opposite of learning goal 2 — the museum's
+   * IIIF server builds each width on request, and from M12 we serve variants we
+   * built ourselves. It would also add a hop in front of a file that never
+   * changes, on Vercel's quota (§6.4). The lint rule is right in general and
+   * wrong for this project.
+   */
+  const imgElement = (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      key={attempt}
+      ref={ref}
+      alt={alt}
+      src={src}
+      srcSet={srcSet}
+      sizes={sizes}
+      width={width}
+      height={height}
+      // Eager for the first tiles, which are on screen anyway and already have a
+      // preload; lazy for everything below, which is most of a long wall.
+      loading={eager ? "eager" : "lazy"}
+      // A large decode never blocks a frame the scroll needs.
+      decoding="async"
+      // `fetchPriority` and `referrerPolicy`, shared with the preload because a
+      // difference in either makes the two a different request and the preload
+      // is not reused. `referrerPolicy` is also **not optional**: the museum's
+      // CDN answers a request carrying a foreign `Referer` with `403 text/html`,
+      // which Chrome then blocks as an opaque response
+      // (`net::ERR_BLOCKED_BY_ORB`), and all 39 artworks showed Retry. Their own
+      // API docs say "we prefer that you hotlink to our images, rather than
+      // scraping them", so the referrer check works against what they ask for;
+      // sending no referrer is how to do what they ask. Measured: `origin` is
+      // not enough, only `no-referrer` and `same-origin` pass.
+      {...IMAGE_REQUEST_ATTRS}
+      onLoad={(event) => reveal(event.currentTarget)}
+      onError={onFailure}
+      className="tile-image"
+      data-revealed={revealed}
+    />
+  );
+
   if (failed) {
     return (
       <>
@@ -217,43 +277,14 @@ export const TileImage = ({
       prefetch={false}
       className="tile-link"
     >
-      {/* A plain `<img>`, not `next/image`. `next/image` would route every tile
-          through Vercel's optimiser, which is the opposite of learning goal 2:
-          Unsplash's CDN already builds each width on request, and from M12 we
-          serve artwork variants we built ourselves. It would also add a hop in
-          front of a file that never changes, on Vercel's quota (§6.4). The lint
-          rule is right in general and wrong for this project. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        key={attempt}
-        ref={ref}
-        alt={alt}
-        src={src}
-        srcSet={srcSet}
-        sizes={sizes}
-        width={width}
-        height={height}
-        // Eager for the first tiles, which are on screen anyway and already have a
-        // preload; lazy for everything below, which is most of a long wall.
-        loading={eager ? "eager" : "lazy"}
-        // A large decode never blocks a frame the scroll needs.
-        decoding="async"
-        // `fetchPriority` and `referrerPolicy`, shared with the preload because a
-        // difference in either makes the two a different request and the preload
-        // is not reused. `referrerPolicy` is also **not optional**: the museum's
-        // CDN answers a request carrying a foreign `Referer` with `403 text/html`,
-        // which Chrome then blocks as an opaque response
-        // (`net::ERR_BLOCKED_BY_ORB`), and all 39 artworks showed Retry. Their own
-        // API docs say "we prefer that you hotlink to our images, rather than
-        // scraping them", so the referrer check works against what they ask for;
-        // sending no referrer is how to do what they ask. Measured: `origin` is
-        // not enough, only `no-referrer` and `same-origin` pass.
-        {...IMAGE_REQUEST_ATTRS}
-        onLoad={(event) => reveal(event.currentTarget)}
-        onError={onFailure}
-        className="tile-image"
-        data-revealed={revealed}
-      />
+      {avifSrcSet ? (
+        <picture>
+          <source type="image/avif" srcSet={avifSrcSet} sizes={sizes} />
+          {imgElement}
+        </picture>
+      ) : (
+        imgElement
+      )}
     </Link>
   );
 };
